@@ -21,10 +21,12 @@ function BotLink({ bot }: { bot: string | null }) {
     : <span className="text-foreground">Bitcoin Margin Master</span>;
 }
 
-function Shell({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
+function Shell({ title, sub, children, background = "brand/login.webp" }: {
+  title: string; sub: string; children: ReactNode; background?: string;
+}) {
   return (
     <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden p-4">
-      <img src={asset("brand/login.webp")} alt="" className="absolute inset-0 h-full w-full object-cover opacity-50" />
+      <img src={asset(background)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-50" />
       <div className="absolute inset-0 bg-gradient-to-t from-black via-black/70 to-black/40" />
       <LanguageToggle className="absolute right-4 top-4 z-10 bg-black/60" />
       <div className="relative w-full max-w-sm space-y-5">
@@ -133,7 +135,7 @@ export function Register() {
     setLoading(false);
   };
   return (
-    <Shell title="Запрос доступа" sub="Доступ открывается после проверки подписки">
+    <Shell title="Запрос доступа" sub="Доступ открывается после проверки подписки" background="brand/register.png">
       {done ? (
         <div className="space-y-3 py-4 text-center">
           <CheckCircle2 className="mx-auto size-12 text-emerald-400" />
