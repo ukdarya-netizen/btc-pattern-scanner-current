@@ -115,6 +115,7 @@ export function Overview({ data, period, setPeriod, mode, go }: { data: Data; pe
     <div className="space-y-4">
       <section className="hero relative overflow-hidden rounded-2xl border border-gold/30">
         <img src={asset("brand/hero.webp")} alt="" className="absolute inset-0 h-full w-full object-cover object-[center_72%]" />
+        <img src={asset("brand/stats-background.png")} alt="" className="absolute inset-y-0 right-0 h-full w-[55%] object-cover object-[center_55%] opacity-30" />
         <div className="absolute inset-0 bg-gradient-to-r from-black via-black/70 to-transparent" />
         <div className="relative flex min-h-[220px] flex-col justify-end gap-3 p-6 md:min-h-[260px] md:w-3/5">
           <div className="flex items-center gap-2 text-gold"><Crown className="h-6 w-8" /><span className="text-xs uppercase tracking-[0.3em]">BTC-USDT · Long · Short</span></div>
