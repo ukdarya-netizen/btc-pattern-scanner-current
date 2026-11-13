@@ -6,7 +6,7 @@ import { PATTERNS } from "../engine/patterns";
 import type { Metrics } from "../engine/snapshot";
 import { logger } from "../lib/logger";
 import { imageFile, sendMessage, sendSignalPhoto, SIGNAL_CHANNEL, splitSignalCaption, TelegramError, type SignalImage } from "./transport";
-import { MARKET_MARK, REPORT_MARK } from "../stats/reports";
+import { MARKET_MARK, parseReportMark } from "../stats/reports";
 import { bilingual } from "./bilingual";
 
 const MAX_ATTEMPTS = 8;
@@ -47,8 +47,11 @@ export function fundingLine(bingx: number | null | undefined, cgOiWeighted: numb
   return `${icon} Фандинг (8ч): BingX ${v}${note}${cg}`;
 }
 
+/** Owner 2026-11-13: position updates show the same block «now» (scanner's last 5m cycle). */
+export const NOW_TITLE = "📊 Рынок сейчас (CoinGlass, все биржи)";
+
 /** Owner 2026-11-12: every entry metric as CAB — price, OI, CVD, takers, volume, liquidations, funding, WI, crowd, OB. */
-export function metricLines(m: Partial<Metrics> | null): string[] {
+export function metricLines(m: Partial<Metrics> | null, title = "📊 Рынок на входе (CoinGlass, все биржи)"): string[] {
   if (!m || !m.oiChangePct) return [];
   const tf = <K extends string>(o: Partial<Record<K, number | null>> | undefined, keys: K[], f: (v: number | null | undefined) => string) =>
     keys.map((k) => `${k} ${f(o?.[k])}`).join(" · ");
@@ -61,7 +64,7 @@ export function metricLines(m: Partial<Metrics> | null): string[] {
   const compact = [wiPart, crowd, ob].filter(Boolean);
   return [
     "",
-    "📊 Рынок на входе (CoinGlass, все биржи)",
+    title,
     `Цена: ${tf(m.priceChangePct, ["1h", "4h", "24h"], p2)}`,
     `OI: ${tf(m.oiChangePct, ["15m", "30m", "1h", "4h", "24h"], p2)}`,
     `CVD спот: ${tf(m.spotCvdUsd, ["15m", "30m", "1h", "4h"], usd)}`,
@@ -235,6 +238,7 @@ export function formatEvent(signal: SignalRow, event: EventRow, patternLabel: st
       `✂️ Закрыто ${Math.round((ts[index]?.fraction ?? 0) * 100)}% · в позиции ${left}%`,
       detail.breakevenMoved ? `🛡 Стоп в безубыток: ${fmt(signal.entryPrice)}` : stopNow,
       nextTargetLine(signal, index),
+      ...metricLines(detail.metrics as Partial<Metrics> | null, NOW_TITLE),
       ``,
       tags(signal, `target${index + 1}`),
     ].filter((l) => l !== null).join("\n");
@@ -248,6 +252,7 @@ export function formatEvent(signal: SignalRow, event: EventRow, patternLabel: st
       ``,
       stopNow,
       nextTargetLine(signal, -1),
+      ...metricLines(detail.metrics as Partial<Metrics> | null, NOW_TITLE),
       ``,
       tags(signal, null),
     ].filter((l) => l !== null).join("\n");
@@ -360,8 +365,11 @@ async function deliverBatch(patternLabel: (key: string) => string): Promise<void
           // Market update (owner 2026-11-12): her picture with the text; text only if the picture is not in place.
           body = body.slice(MARKET_MARK.length);
           if (await imageFile("market-update")) image = "market-update";
-        } else if (body.startsWith(REPORT_MARK)) {
-          body = body.slice(REPORT_MARK.length); // reports: text (pictures are the owner's, not changed here)
+        } else if (parseReportMark(body)) {
+          // Reports (owner 2026-11-13): her picture of that report with the text; text only if the picture is not there.
+          const r = parseReportMark(body)!;
+          body = r.body;
+          if (r.kind && await imageFile(`report-${r.kind}`)) image = `report-${r.kind}`;
         } else if (body.startsWith(NEW_SIGNAL)) {
           image = "new-signal";
           body = body.slice(NEW_SIGNAL.length);
