@@ -118,8 +118,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     `,
     },
   });
-  // Every Telegram picture next to the bundle (owner 2026-11-13): signal pictures, Market update and the report
-  // pictures (report-daily / -weekly / -monthly), whatever of them is in src/telegram; a missing one = text only.
+  // Copy the signal and morning market-update pictures next to the bundle; text reports have no image assets.
   const telegramDir = path.resolve(artifactDir, "src/telegram");
   for (const name of await readdir(telegramDir)) {
     if (/\.(jpe?g|png)$/i.test(name)) await copyFile(path.resolve(telegramDir, name), path.resolve(distDir, name));

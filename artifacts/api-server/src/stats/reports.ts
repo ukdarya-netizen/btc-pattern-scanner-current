@@ -1,7 +1,7 @@
 /**
  * Scheduled reports (owner 2026-11-12, as CAB / Nihilist): daily 22:00, weekly Sunday 10:00, monthly the 1st 11:00
  * (Dubai). Each period is claimed once in btc_reports and goes through the same delivery queue as the signals —
- * to the channel and every subscriber with access — with the report picture. A report missed by a restart goes out
+ * to the channel and every subscriber with access — as text. A report missed by a restart goes out
  * late, within 3 h of its time; older ones are skipped. The same text answers /daily, /weekly, /monthly.
  */
 import { db, btcReportsTable, btcSignalsTable, btcTelegramDeliveriesTable, pool } from "@workspace/db";
@@ -15,7 +15,7 @@ import { ownerEmail, recipientSql } from "../lib/users";
 import { SIGNAL_CHANNEL } from "../telegram/transport";
 
 export const REPORT_MARK = "__BTC_REPORT__\n";
-/** Report delivery text with its kind, so the delivery picks the owner's report picture (owner 2026-11-13). */
+/** Report delivery text with its kind, so queued daily, weekly, and monthly reports can be recognized. */
 export const reportMark = (kind: ReportKind) => `__BTC_REPORT__:${kind}\n`;
 /** Kind and body of a queued report text; null when it is not a report. Old rows (no kind) → kind null. */
 export function parseReportMark(text: string): { kind: ReportKind | null; body: string } | null {
