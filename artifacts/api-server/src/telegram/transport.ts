@@ -53,7 +53,10 @@ export type SignalImage = "new-signal" | "take-profit" | "stop-loss" | "position
  * Telegram images are limited to signal events and the morning market update.
  */
 export async function imageFile(image: SignalImage): Promise<{ bytes: Buffer; type: string; name: string } | null> {
-  for (const [ext, type] of [["jpg", "image/jpeg"], ["jpeg", "image/jpeg"], ["png", "image/png"]] as const) {
+  const candidates = image === "stop-loss"
+    ? [["png", "image/png"], ["jpg", "image/jpeg"], ["jpeg", "image/jpeg"]] as const
+    : [["jpg", "image/jpeg"], ["jpeg", "image/jpeg"], ["png", "image/png"]] as const;
+  for (const [ext, type] of candidates) {
     try {
       return { bytes: await readFile(new URL(`./${image}.${ext}`, import.meta.url)), type, name: `${image}.${ext}` };
     } catch { /* next */ }
