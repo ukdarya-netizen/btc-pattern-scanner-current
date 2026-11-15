@@ -1,21 +1,20 @@
 /**
  * Scheduled reports (owner 2026-11-12, as CAB / Nihilist): daily 22:00, weekly Sunday 10:00, monthly the 1st 11:00
  * (Dubai). Each period is claimed once in btc_reports and goes through the same delivery queue as the signals —
- * to the channel and every subscriber with access — as text. A report missed by a restart goes out
+ * to the channel and every subscriber with access — with the report picture. A report missed by a restart goes out
  * late, within 3 h of its time; older ones are skipped. The same text answers /daily, /weekly, /monthly.
  */
 import { db, btcReportsTable, btcSignalsTable, btcTelegramDeliveriesTable, pool } from "@workspace/db";
 import { and, eq, gte, lt } from "drizzle-orm";
 import { formatMorning, formatReport, latestSchedule, morningSchedule, onDemandSchedule, reportEventId, type ReportKind, type ReportRow, type Schedule } from "./reportFormat";
 import { scannerStatus } from "../engine/scanner";
-import { bilingual } from "../telegram/bilingual";
 import { getFearGreed } from "../market/fearGreed";
 import { logger } from "../lib/logger";
 import { ownerEmail, recipientSql } from "../lib/users";
 import { SIGNAL_CHANNEL } from "../telegram/transport";
 
 export const REPORT_MARK = "__BTC_REPORT__\n";
-/** Report delivery text with its kind, so queued daily, weekly, and monthly reports can be recognized. */
+/** Report delivery text with its kind, so the delivery picks the owner's report picture (owner 2026-11-13). */
 export const reportMark = (kind: ReportKind) => `__BTC_REPORT__:${kind}\n`;
 /** Kind and body of a queued report text; null when it is not a report. Old rows (no kind) → kind null. */
 export function parseReportMark(text: string): { kind: ReportKind | null; body: string } | null {
@@ -45,7 +44,7 @@ async function rowsFor(s: Schedule): Promise<ReportRow[]> {
 /** On demand: today so far / last 7 days / this month so far. */
 export async function onDemandReport(kind: ReportKind, label: (key: string) => string, now = Date.now()): Promise<string> {
   const s = onDemandSchedule(kind, now);
-  return bilingual(formatReport(s, await rowsFor(s), label));
+  return formatReport(s, await rowsFor(s), label);
 }
 
 /** Every minute: a due report of each kind is built once and queued to the channel and the subscribers. */
@@ -53,7 +52,7 @@ export async function runReports(label: (key: string) => string, now = Date.now(
   for (const kind of ["daily", "weekly", "monthly"] as ReportKind[]) {
     const s = latestSchedule(kind, now);
     if (now < s.at || now - s.at > LATE_MS) continue;
-    const text = bilingual(formatReport(s, await rowsFor(s), label));
+    const text = formatReport(s, await rowsFor(s), label);
     const claimed = await db.insert(btcReportsTable).values({ periodKey: s.key, text, sentAt: new Date() })
       .onConflictDoNothing().returning({ key: btcReportsTable.periodKey });
     if (!claimed.length) continue; // already queued
@@ -100,13 +99,13 @@ async function runMorning(now: number): Promise<void> {
   if (!m || now - closeAt > METRICS_FRESH_MS) return; // metrics of a successful cycle within 15 min; else next minute
   const fearGreed = await getFearGreed();
   if (!fearGreed && now - s.at < FEAR_GREED_WAIT_MS) return;
-  const text = bilingual(formatMorning(s, {
+  const text = formatMorning(s, {
     price: Number.isFinite(m.price) ? m.price : null,
     change24hPct: m.priceChangePct?.["24h"] ?? null,
     liqLongUsd: m.liqLongUsd?.["24h"] ?? null,
     liqShortUsd: m.liqShortUsd?.["24h"] ?? null,
     fearGreed,
-  }));
+  });
   const claimed = await db.insert(btcReportsTable).values({ periodKey: s.key, text, sentAt: new Date() })
     .onConflictDoNothing().returning({ key: btcReportsTable.periodKey });
   if (!claimed.length) return;
