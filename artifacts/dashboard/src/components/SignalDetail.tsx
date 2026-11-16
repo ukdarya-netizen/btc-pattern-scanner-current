@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { type Metrics, type PathPoint, type Signal, REASON, dir, duration, getJson, heldMs, num, price, signed, time, usd } from "../lib/api";
+import { type LucySignalReplayStatus, type Metrics, type PathPoint, type Signal, REASON, dir, duration, getJson, getLucyReplayStatus, heldMs, isOwner, num, price, replaySignal13ToLucy, signed, time, usd } from "../lib/api";
 import { MetricsGrid } from "./MetricsGrid";
 import { Card, Pill } from "./ui";
 
@@ -21,6 +21,10 @@ export function SignalDetail({ s, label, onClose }: { s: Signal; label: string; 
   const [err, setErr] = useState<string | null>(null);
   const [traj, setTraj] = useState<TrajPoint[]>([]);
   const [after, setAfter] = useState<AfterPoint[]>([]);
+  const [replayStatus, setReplayStatus] = useState<LucySignalReplayStatus | null>(null);
+  const [replayBusy, setReplayBusy] = useState(false);
+  const [replayError, setReplayError] = useState<string | null>(null);
+  const canReplayLucy = isOwner() && s.id === 13 && s.closeReason === "breakeven" && Boolean(s.closedAt);
   useEffect(() => {
     let alive = true;
     setPoints(null); setErr(null); setTraj([]); setAfter([]);
@@ -36,6 +40,35 @@ export function SignalDetail({ s, label, onClose }: { s: Signal; label: string; 
       .catch((e) => { if (alive) setErr(e instanceof Error ? e.message : String(e)); });
     return () => { alive = false; };
   }, [s.id]);
+  useEffect(() => {
+    if (!canReplayLucy) return;
+    let alive = true;
+    getLucyReplayStatus().then((status) => { if (alive) setReplayStatus(status); }).catch(() => {});
+    return () => { alive = false; };
+  }, [canReplayLucy, s.id]);
+  const sendReplayToLucy = async () => {
+    setReplayBusy(true);
+    setReplayError(null);
+    try {
+      const result = await replaySignal13ToLucy();
+      setReplayStatus({ attempted: true, result });
+    } catch (error) {
+      setReplayError(error instanceof Error ? error.message : String(error));
+      try {
+        const status = await getLucyReplayStatus();
+        setReplayStatus(status);
+      } catch { /* keep the action error visible */ }
+    } finally {
+      setReplayBusy(false);
+    }
+  };
+  const replayResultText = (result: LucySignalReplayStatus["result"]) => {
+    if (!result) return "Попытка уже началась. Повтор заблокирован, чтобы не отправить дубликат.";
+    if (result.storedConfirmed) return "Люси подтвердила сохранение сигнала.";
+    if (result.responseKind === "network_error") return "Ответ не получен. Неизвестно, дошёл ли сигнал; повтор заблокирован.";
+    if (result.responseKind === "html" || result.acceptedByHttp) return "HTTP-ответ получен, но сохранение не подтверждено. Повтор заблокирован.";
+    return "Люси не подтвердила приём. Повтор заблокирован.";
+  };
   const series = (points ?? []).map((p) => ({
     t: new Date(p.at).toLocaleString("ru-RU", { timeZone: "Asia/Dubai", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
     before: p.phase === "before" ? p.pctFromEntry : null,
@@ -131,6 +164,30 @@ export function SignalDetail({ s, label, onClose }: { s: Signal; label: string; 
             ))}</tbody>
           </table>
           <p className="mt-1 text-xs text-muted-foreground">«Лучшее / худшее» — от входа в сторону сделки, по 15-минутным свечам с момента закрытия. «Цели» и «стоп» — когда цена впервые дошла до них после закрытия (стоп — исходный).</p>
+        </div>
+      )}
+      {canReplayLucy && (
+        <div className="mb-4 rounded-lg border border-gold/30 bg-black/30 p-3">
+          <div className="text-sm font-semibold text-gold">Проверка приёма в Люси</div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Отправит одну новую запись с уровнями сигнала #13. История #13 в BTC останется закрытой; эта копия не будет синхронизироваться с BTC. Если Люси откроет позицию, управляйте ею в Люси.
+          </p>
+          {replayStatus?.attempted
+            ? <p className="mt-2 text-xs text-foreground">
+                {replayResultText(replayStatus.result)}
+                {replayStatus.result?.httpStatus !== null && replayStatus.result?.httpStatus !== undefined
+                  ? ` HTTP ${replayStatus.result.httpStatus} · ${replayStatus.result.responseKind}.`
+                  : ""}
+              </p>
+            : <button
+                type="button"
+                disabled={replayBusy}
+                onClick={() => void sendReplayToLucy()}
+                className="mt-3 rounded-md border border-gold/50 px-3 py-2 text-xs font-semibold text-gold hover:bg-gold/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {replayBusy ? "Отправляю…" : "Отправить #13 в Люси как новый"}
+              </button>}
+          {replayError && !replayStatus?.attempted && <p className="mt-2 text-xs text-rose-400">{replayError}</p>}
         </div>
       )}
       {s.metrics ? <MetricsGrid m={s.metrics} /> : <p className="text-sm text-muted-foreground">Метрики на входе не сохранены.</p>}

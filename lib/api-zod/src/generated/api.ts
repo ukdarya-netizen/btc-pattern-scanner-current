@@ -188,8 +188,8 @@ export const GetLucyReplayStatusResponse = zod.object({
   "attempted": zod.boolean(),
   "result": zod.union([zod.object({
   "sourceSignalId": zod.string(),
-  "attemptedAt": zod.coerce.date(),
-  "deliveryState": zod.enum(['sending', 'stored_confirmed', 'http_unconfirmed', 'unknown']),
+  "attemptedAt": zod.string(),
+  "deliveryState": zod.enum(['sending', 'stored_confirmed', 'http_unconfirmed', 'rejected', 'unknown']),
   "httpStatus": zod.int().nullable(),
   "contentType": zod.string().nullable(),
   "responseKind": zod.enum(['json', 'html', 'text', 'empty', 'network_error']),
@@ -204,8 +204,8 @@ export const GetLucyReplayStatusResponse = zod.object({
  */
 export const ReplaySignal13ToLucyResponse = zod.object({
   "sourceSignalId": zod.string(),
-  "attemptedAt": zod.coerce.date(),
-  "deliveryState": zod.enum(['sending', 'stored_confirmed', 'http_unconfirmed', 'unknown']),
+  "attemptedAt": zod.string(),
+  "deliveryState": zod.enum(['sending', 'stored_confirmed', 'http_unconfirmed', 'rejected', 'unknown']),
   "httpStatus": zod.int().nullable(),
   "contentType": zod.string().nullable(),
   "responseKind": zod.enum(['json', 'html', 'text', 'empty', 'network_error']),

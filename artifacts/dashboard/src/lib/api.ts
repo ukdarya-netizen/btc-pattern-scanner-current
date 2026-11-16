@@ -1,4 +1,6 @@
 import { getLang } from "./i18n";
+import type { LucySignalReplayResult, LucySignalReplayStatus } from "@workspace/api-client-react";
+export type { LucySignalReplayResult, LucySignalReplayStatus };
 /** API types, PIN-aware fetch and formatters of the Bitcoin Margin Master dashboard. */
 
 export type Pattern = { key: string; label: string; direction: string; profile: string; live: boolean; tf?: string; off?: boolean };
@@ -109,6 +111,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 export const getJson = <T>(path: string) => request<T>("GET", path);
+export const getLucyReplayStatus = () => getJson<LucySignalReplayStatus>("/api/btc/signals/13/replay-to-lucy");
 /** Owner downloads (a file from an owner-only route, with the session token). */
 export async function download(path: string, filename: string): Promise<void> {
   const res = await fetch(path, { headers: session?.token ? { Authorization: `Bearer ${session.token}` } : {} });
@@ -118,6 +121,7 @@ export async function download(path: string, filename: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 export const post = <T>(path: string, body: unknown) => request<T>("POST", path, body);
+export const replaySignal13ToLucy = () => post<LucySignalReplayResult>("/api/btc/signals/13/replay-to-lucy", {});
 export const patch = <T>(path: string, body: unknown) => request<T>("PATCH", path, body);
 export const del = <T>(path: string) => request<T>("DELETE", path);
 

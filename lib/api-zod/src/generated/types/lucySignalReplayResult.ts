@@ -10,7 +10,7 @@ import type { LucySignalReplayResultResponseKind } from './lucySignalReplayResul
 
 export interface LucySignalReplayResult {
   sourceSignalId: string;
-  attemptedAt: Date;
+  attemptedAt: string;
   deliveryState: LucySignalReplayResultDeliveryState;
   /** @nullable */
   httpStatus: number | null;

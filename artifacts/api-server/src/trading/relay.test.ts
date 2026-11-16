@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifyReceipt, decimal, messagesOf, type EventRow, type SignalRow } from "./messages";
+import { classifyReceipt, decimal, inspectReplayResponse, messagesOf, type EventRow, type SignalRow } from "./messages";
 
 const s: SignalRow = {
   id: 7, pattern_key: "range_d1_breakout_long", direction: "long", profile: "d1", leverage: 10,
@@ -47,4 +47,19 @@ test("receipts", () => {
   assert.equal(classifyReceipt("command", 422, {}, "btc-7-1"), "quarantined");
   assert.equal(classifyReceipt("signal", 503, null, "x"), "retry");
   assert.equal(decimal(0.000012345), "0.000012345");
+});
+
+test("one-off replay requires an explicit stored acknowledgement with the new signal ID", () => {
+  assert.deepEqual(
+    inspectReplayResponse(200, "text/html", "<html>Lucy</html>", "replay-id"),
+    { responseKind: "html", acceptedByHttp: true, storedConfirmed: false },
+  );
+  assert.deepEqual(
+    inspectReplayResponse(201, "application/json", '{"stored":true,"sourceSignalId":"replay-id"}', "replay-id"),
+    { responseKind: "json", acceptedByHttp: true, storedConfirmed: true },
+  );
+  assert.deepEqual(
+    inspectReplayResponse(200, "application/json", '{"stored":true,"sourceSignalId":"old-id"}', "replay-id"),
+    { responseKind: "json", acceptedByHttp: true, storedConfirmed: false },
+  );
 });

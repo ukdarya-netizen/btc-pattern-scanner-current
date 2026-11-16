@@ -221,7 +221,6 @@ components:
           type: string
         attemptedAt:
           type: string
-          format: date-time
         deliveryState:
           type: string
           enum: [sending, stored_confirmed, http_unconfirmed, rejected, unknown]

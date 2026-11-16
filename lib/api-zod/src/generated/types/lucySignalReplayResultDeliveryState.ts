@@ -13,5 +13,6 @@ export const LucySignalReplayResultDeliveryState = {
   sending: 'sending',
   stored_confirmed: 'stored_confirmed',
   http_unconfirmed: 'http_unconfirmed',
+  rejected: 'rejected',
   unknown: 'unknown',
 } as const;

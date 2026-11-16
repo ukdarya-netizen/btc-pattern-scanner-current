@@ -122,15 +122,6 @@ export async function replaySignal13ToLucy(): Promise<LucySignalReplayResult> {
       releasedAt: attemptedAt,
     };
 
-    const previousTrading = signal.opened_detail?.trading as Partial<Trading> | undefined;
-    const stopOldDelivery: Trading = {
-      state: "quarantined",
-      sent: typeof previousTrading?.sent === "number" ? previousTrading.sent : 0,
-      attempts: typeof previousTrading?.attempts === "number" ? previousTrading.attempts : 0,
-      nextAt: 0,
-      http: typeof previousTrading?.http === "number" ? previousTrading.http : null,
-      answer: "superseded by owner-triggered one-off replay",
-    };
     const pending: LucySignalReplayResult = {
       sourceSignalId: replaySourceId,
       attemptedAt,
@@ -143,10 +134,10 @@ export async function replaySignal13ToLucy(): Promise<LucySignalReplayResult> {
     };
     const reservation = await pool.query(
       `UPDATE btc_signal_events
-          SET detail = coalesce(detail, '{}'::jsonb) || jsonb_build_object('trading', $2::jsonb, 'lucyReplay', $3::jsonb)
+          SET detail = coalesce(detail, '{}'::jsonb) || jsonb_build_object('lucyReplay', $2::jsonb)
         WHERE id = $1 AND NOT (coalesce(detail, '{}'::jsonb) ? 'lucyReplay')
         RETURNING id`,
-      [signal.opened_id, JSON.stringify(stopOldDelivery), JSON.stringify(pending)],
+      [signal.opened_id, JSON.stringify(pending)],
     );
     if (!reservation.rowCount) throw new LucyReplayActionError(409, "replay_already_attempted");
 
