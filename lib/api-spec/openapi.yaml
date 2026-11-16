@@ -224,7 +224,7 @@ components:
           format: date-time
         deliveryState:
           type: string
-          enum: [sending, stored_confirmed, http_unconfirmed, unknown]
+          enum: [sending, stored_confirmed, http_unconfirmed, rejected, unknown]
         httpStatus:
           type: ["integer", "null"]
         contentType:
