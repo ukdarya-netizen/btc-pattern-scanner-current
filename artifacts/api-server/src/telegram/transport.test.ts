@@ -77,7 +77,7 @@ test("stop-loss photo uses its matching image asset", async () => {
     await sendSignalPhoto("123", "Стоп-лосс", "stop-loss");
     const photo = captured?.get("photo") as File;
     assert.equal(captured?.get("caption"), "Стоп-лосс");
-    assert.equal(photo.name, "stop-loss.jpg");
+    assert.equal(photo.name, "stop-loss.png");
     assert.ok(photo.size > 0);
   } finally {
     globalThis.fetch = originalFetch;
@@ -165,19 +165,39 @@ test("Telegram API errors expose codes and retry delays, never raw descriptions 
   }
 });
 
-test("daily, weekly, and monthly report markers are parsed without report images", async () => {
+test("daily report uses its image; weekly and monthly reports remain text-only", async () => {
   const { parseReportMark, reportMark } = await import("../stats/reports");
   assert.deepEqual(parseReportMark(`${reportMark("daily")}text`), { kind: "daily", body: "text" });
   assert.deepEqual(parseReportMark("__BTC_REPORT__\nold"), { kind: null, body: "old" });
   assert.equal(parseReportMark("__BTC_MARKET_UPDATE__\nx"), null);
-  const { writeFile, rm } = await import("node:fs/promises");
   const { imageFile } = await import("./transport");
-  const p = new URL("./report.png", import.meta.url);
-  await writeFile(p, Buffer.from([1, 2, 3]));
+  const daily = await imageFile("daily-report");
+  assert.ok(daily);
+  assert.equal(daily.name, "daily-report.png");
+  assert.equal(daily.type, "image/png");
+  assert.ok(daily.bytes.length > 0);
+  const originalFetch = globalThis.fetch;
+  const originalToken = process.env.TELEGRAM_BOT_TOKEN;
+  let captured: FormData | undefined;
+  process.env.TELEGRAM_BOT_TOKEN = "test-only";
+  globalThis.fetch = async (_url, init) => {
+    captured = init?.body as FormData;
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }));
+  };
   try {
-    const legacyLookup = imageFile as unknown as (image: string) => ReturnType<typeof imageFile>;
-    assert.equal(await legacyLookup("report-daily"), null);
-    assert.equal(await legacyLookup("report-weekly"), null);
-    assert.equal(await legacyLookup("report-monthly"), null);
-  } finally { await rm(p); }
+    const keyboard = [[{ text: "День", callback_data: "report_daily" }]];
+    await sendSignalPhoto("123", "Daily report", "daily-report", keyboard);
+    const photo = captured?.get("photo") as File;
+    assert.equal(photo.name, "daily-report.png");
+    assert.equal(photo.type, "image/png");
+    assert.deepEqual(JSON.parse(String(captured?.get("reply_markup"))), { inline_keyboard: keyboard });
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = originalToken;
+  }
+  const legacyLookup = imageFile as unknown as (image: string) => ReturnType<typeof imageFile>;
+  assert.equal(await legacyLookup("report-daily"), null);
+  assert.equal(await legacyLookup("report-weekly"), null);
+  assert.equal(await legacyLookup("report-monthly"), null);
 });

@@ -12,7 +12,7 @@ import { PATTERNS } from "../engine/patterns";
 import { onDemandReport } from "../stats/reports";
 import type { ReportKind } from "../stats/reportFormat";
 import { accessStatus, isOwnerChat, isOwnerEmail, ownerChatId, userByChatId, userById, type UserRow } from "../lib/users";
-import { SIGNAL_CHANNEL, answerCallback, editMessage, sendMessageKb, splitText, telegramCall, type InlineKeyboard, type TelegramUpdate } from "./transport";
+import { SIGNAL_CHANNEL, answerCallback, editMessage, imageFile, sendMessageKb, sendSignalPhoto, splitSignalCaption, splitText, telegramCall, type InlineKeyboard, type TelegramUpdate } from "./transport";
 
 const TZ = "Asia/Dubai";
 const CHANNEL_URL = `https://t.me/${SIGNAL_CHANNEL.replace(/^@/, "")}`;
@@ -170,6 +170,11 @@ export const reportText = (kind: Kind, now = Date.now()) => onDemandReport(kind,
 /** A month report can pass Telegram's 4096 limit (owner 2026-11-15): parts cut at line ends, buttons under the last. */
 async function sendReport(chatId: string, kind: Kind): Promise<void> {
   let rest = await reportText(kind);
+  if (kind === "daily" && await imageFile("daily-report")) {
+    const { caption, remainder } = splitSignalCaption(rest);
+    rest = remainder;
+    await sendSignalPhoto(chatId, caption, "daily-report", rest ? undefined : reportKeyboard());
+  }
   while (rest) {
     const { part, rest: next } = splitText(rest);
     rest = next;

@@ -66,10 +66,10 @@ export async function sendMessage(chatId: string, text: string): Promise<void> {
   await telegramCall("sendMessage", { chat_id: chatId, text, disable_web_page_preview: true });
 }
 
-export type SignalImage = "new-signal" | "take-profit" | "stop-loss" | "position-update" | "market-update";
+export type SignalImage = "new-signal" | "take-profit" | "stop-loss" | "position-update" | "market-update" | "daily-report";
 
 /**
- * Telegram images are limited to signal events and the morning market update.
+ * Telegram images are used for signal events, the morning market update, and the daily report.
  */
 export async function imageFile(image: SignalImage): Promise<{ bytes: Buffer; type: string; name: string } | null> {
   const candidates = image === "stop-loss"
@@ -87,6 +87,7 @@ export async function sendSignalPhoto(
   chatId: string,
   caption: string,
   image: SignalImage = "new-signal",
+  keyboard?: InlineKeyboard,
 ): Promise<void> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN not set");
@@ -96,6 +97,7 @@ export async function sendSignalPhoto(
   form.set("chat_id", chatId);
   form.set("caption", caption);
   form.set("photo", new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
+  if (keyboard?.length) form.set("reply_markup", JSON.stringify({ inline_keyboard: keyboard }));
 
   let response: Response;
   try {

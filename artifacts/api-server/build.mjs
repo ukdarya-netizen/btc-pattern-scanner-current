@@ -118,7 +118,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     `,
     },
   });
-  // Copy the signal and morning market-update pictures next to the bundle; text reports have no image assets.
+  // Copy Telegram images (signals, morning market update, daily report) next to the bundle.
   const telegramDir = path.resolve(artifactDir, "src/telegram");
   for (const name of await readdir(telegramDir)) {
     if (/\.(jpe?g|png)$/i.test(name)) await copyFile(path.resolve(telegramDir, name), path.resolve(distDir, name));
