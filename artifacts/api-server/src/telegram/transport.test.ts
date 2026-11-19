@@ -165,7 +165,7 @@ test("Telegram API errors expose codes and retry delays, never raw descriptions 
   }
 });
 
-test("daily and weekly reports use their images; monthly reports remain text-only", async () => {
+test("daily, weekly, and monthly reports use their matching images", async () => {
   const { parseReportMark, reportMark } = await import("../stats/reports");
   assert.deepEqual(parseReportMark(`${reportMark("daily")}text`), { kind: "daily", body: "text" });
   assert.deepEqual(parseReportMark("__BTC_REPORT__\nold"), { kind: null, body: "old" });
@@ -181,6 +181,11 @@ test("daily and weekly reports use their images; monthly reports remain text-onl
   assert.equal(weekly.name, "weekly-report.png");
   assert.equal(weekly.type, "image/png");
   assert.ok(weekly.bytes.length > 0);
+  const monthly = await imageFile("monthly-report");
+  assert.ok(monthly);
+  assert.equal(monthly.name, "monthly-report.png");
+  assert.equal(monthly.type, "image/png");
+  assert.ok(monthly.bytes.length > 0);
   const originalFetch = globalThis.fetch;
   const originalToken = process.env.TELEGRAM_BOT_TOKEN;
   let captured: FormData | undefined;
@@ -201,6 +206,11 @@ test("daily and weekly reports use their images; monthly reports remain text-onl
     assert.equal(weeklyPhoto.name, "weekly-report.png");
     assert.equal(weeklyPhoto.type, "image/png");
     assert.deepEqual(JSON.parse(String(captured?.get("reply_markup"))), { inline_keyboard: keyboard });
+    await sendSignalPhoto("123", "Monthly report", "monthly-report", keyboard);
+    const monthlyPhoto = captured?.get("photo") as File;
+    assert.equal(monthlyPhoto.name, "monthly-report.png");
+    assert.equal(monthlyPhoto.type, "image/png");
+    assert.deepEqual(JSON.parse(String(captured?.get("reply_markup"))), { inline_keyboard: keyboard });
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
@@ -208,6 +218,6 @@ test("daily and weekly reports use their images; monthly reports remain text-onl
   }
   const legacyLookup = imageFile as unknown as (image: string) => ReturnType<typeof imageFile>;
   assert.equal(await legacyLookup("report-daily"), null);
-  assert.notEqual(await legacyLookup("weekly-report"), null);
+  assert.equal(await legacyLookup("report-weekly"), null);
   assert.equal(await legacyLookup("report-monthly"), null);
 });

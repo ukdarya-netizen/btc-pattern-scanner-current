@@ -2,8 +2,8 @@
  * Scheduled reports (owner 2026-11-12, as CAB / Nihilist): daily 22:00, weekly Sunday 10:00, monthly the 1st 11:00
  * (Dubai). Each period is claimed once in btc_reports and goes through the same delivery queue as the signals —
  * to the channel and every subscriber with access. A report missed by a restart goes out
- * late, within 3 h of its time; older ones are skipped. Daily and weekly reports use their matching images; monthly
- * remains text-only. The same text answers /daily, /weekly, /monthly.
+ * late, within 3 h of its time; older ones are skipped. Each report type uses its matching image. The same text
+ * answers /daily, /weekly, /monthly.
  */
 import { db, btcReportsTable, btcSignalsTable, btcTelegramDeliveriesTable, pool } from "@workspace/db";
 import { and, eq, gte, lt } from "drizzle-orm";

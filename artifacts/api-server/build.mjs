@@ -118,7 +118,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     `,
     },
   });
-  // Copy Telegram images (signals, market update, and daily / weekly reports) next to the bundle.
+  // Copy Telegram images (signals, market update, and scheduled reports) next to the bundle.
   const telegramDir = path.resolve(artifactDir, "src/telegram");
   for (const name of await readdir(telegramDir)) {
     if (/\.(jpe?g|png)$/i.test(name)) await copyFile(path.resolve(telegramDir, name), path.resolve(distDir, name));

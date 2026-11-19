@@ -170,7 +170,7 @@ export const reportText = (kind: Kind, now = Date.now()) => onDemandReport(kind,
 /** A month report can pass Telegram's 4096 limit (owner 2026-11-15): parts cut at line ends, buttons under the last. */
 async function sendReport(chatId: string, kind: Kind): Promise<void> {
   let rest = await reportText(kind);
-  const reportImage = kind === "daily" ? "daily-report" : kind === "weekly" ? "weekly-report" : null;
+  const reportImage = kind === "daily" ? "daily-report" : kind === "weekly" ? "weekly-report" : "monthly-report";
   if (reportImage && await imageFile(reportImage)) {
     const { caption, remainder } = splitSignalCaption(rest);
     rest = remainder;
