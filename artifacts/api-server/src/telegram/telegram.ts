@@ -405,8 +405,9 @@ async function deliverBatch(patternLabel: (key: string) => string): Promise<void
           if (await imageFile("market-update")) image = "market-update";
         } else if (report) {
           body = report.body;
-          // Only the daily report has an image; weekly and monthly reports stay text-only.
+          // Daily and weekly reports have their own images; monthly reports stay text-only.
           if (report.kind === "daily" && await imageFile("daily-report")) image = "daily-report";
+          else if (report.kind === "weekly" && await imageFile("weekly-report")) image = "weekly-report";
         } else if (body.startsWith(NEW_SIGNAL)) {
           image = "new-signal";
           body = body.slice(NEW_SIGNAL.length);
