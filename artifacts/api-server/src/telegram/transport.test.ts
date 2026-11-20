@@ -47,6 +47,12 @@ test("signal photo uses Telegram multipart upload with its caption", async () =>
     assert.equal(activationPhoto.name, "subscription-activated.png");
     assert.equal(activationPhoto.type, "image/png");
     assert.ok(activationPhoto.size > 0);
+    await sendSignalPhoto("123", "Подписка заканчивается через сутки", "subscription-expiring");
+    const expiringPhoto = captured?.get("photo") as File;
+    assert.equal(captured?.get("caption"), "Подписка заканчивается через сутки");
+    assert.equal(expiringPhoto.name, "subscription-expiring.png");
+    assert.equal(expiringPhoto.type, "image/png");
+    assert.ok(expiringPhoto.size > 0);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
