@@ -12,6 +12,7 @@ const MAX_ATTEMPTS = 8;
 const NEW_SIGNAL = "__BTC_NEW_SIGNAL__\n";
 const TAKE_PROFIT = "__BTC_TAKE_PROFIT__\n";
 const TAKE_PROFIT_LONG = "__BTC_TAKE_PROFIT_LONG__\n";
+const TAKE_PROFIT_SHORT = "__BTC_TAKE_PROFIT_SHORT__\n";
 const STOP_LOSS = "__BTC_STOP_LOSS__\n";
 const POSITION_UPDATE = "__BTC_POSITION_UPDATE__\n";
 const PHOTO_SENT = "__BTC_PHOTO_SENT__\n";
@@ -308,11 +309,12 @@ export function formatEvent(signal: SignalRow, event: EventRow, patternLabel: st
 
 /** Select the matching illustration for a persisted signal event. */
 export function eventImage(kind: string, detail: Record<string, unknown> | null, direction?: string): SignalImage | null {
+  const takeProfitImage = direction === "long" ? "take-profit-long" : direction === "short" ? "take-profit-short" : "take-profit";
   if (kind === "opened") return "new-signal";
-  if (kind === "target_hit") return direction === "long" ? "take-profit-long" : "take-profit";
+  if (kind === "target_hit") return takeProfitImage;
   if (kind === "position_update") return "position-update";
   if (kind === "closed") {
-    if (detail?.reason === "take_profit") return direction === "long" ? "take-profit-long" : "take-profit";
+    if (detail?.reason === "take_profit") return takeProfitImage;
     if (detail?.reason === "stop") return "stop-loss";
   }
   return null;
@@ -365,6 +367,7 @@ async function deliverBatch(patternLabel: (key: string) => string): Promise<void
     const selectedImage = eventImage(event.kind, eventDetail, signal.direction);
     const marker = selectedImage === "new-signal" ? NEW_SIGNAL
       : selectedImage === "take-profit-long" ? TAKE_PROFIT_LONG
+        : selectedImage === "take-profit-short" ? TAKE_PROFIT_SHORT
         : selectedImage === "take-profit" ? TAKE_PROFIT
         : selectedImage === "stop-loss" ? STOP_LOSS
           : selectedImage === "position-update" ? POSITION_UPDATE : null;
@@ -420,6 +423,9 @@ async function deliverBatch(patternLabel: (key: string) => string): Promise<void
         } else if (body.startsWith(TAKE_PROFIT_LONG)) {
           image = "take-profit-long";
           body = body.slice(TAKE_PROFIT_LONG.length);
+        } else if (body.startsWith(TAKE_PROFIT_SHORT)) {
+          image = "take-profit-short";
+          body = body.slice(TAKE_PROFIT_SHORT.length);
         } else if (body.startsWith(STOP_LOSS)) {
           image = "stop-loss";
           body = body.slice(STOP_LOSS.length);
