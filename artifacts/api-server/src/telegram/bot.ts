@@ -161,6 +161,15 @@ export const welcomeKeyboard = (): InlineKeyboard => [
   [{ text: "📢 Канал сигналов", url: CHANNEL_URL }],
   ...subscriptionKeyboard(),
 ];
+async function sendWelcome(chatId: string, text: string): Promise<void> {
+  if (!await imageFile("welcome")) {
+    await sendMessageKb(chatId, text, welcomeKeyboard());
+    return;
+  }
+  const { caption, remainder } = splitSignalCaption(text);
+  await sendSignalPhoto(chatId, caption, "welcome", remainder ? undefined : welcomeKeyboard());
+  if (remainder) await sendMessageKb(chatId, remainder, welcomeKeyboard());
+}
 
 // ---------------- reports (live signals only; the same text as the scheduled reports) ----------------
 type Kind = ReportKind;
@@ -302,7 +311,7 @@ async function handleMessage(m: NonNullable<TelegramUpdate["message"]>, admin: (
       } else if (user?.bot_blocked_at) {
         await pool.query("UPDATE btc_users SET bot_blocked_at = NULL WHERE id = $1", [user.id]);
       }
-      await sendMessageKb(chatId, welcomeText() + extra, welcomeKeyboard());
+      await sendWelcome(chatId, welcomeText() + extra);
       return;
     }
     case "/subscription":

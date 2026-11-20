@@ -35,6 +35,12 @@ test("signal photo uses Telegram multipart upload with its caption", async () =>
     assert.equal(photo.name, "new-signal.jpg");
     assert.equal(photo.type, "image/jpeg");
     assert.ok(photo.size > 0);
+    await sendSignalPhoto("123", "Добро пожаловать", "welcome");
+    const welcomePhoto = captured?.get("photo") as File;
+    assert.equal(captured?.get("caption"), "Добро пожаловать");
+    assert.equal(welcomePhoto.name, "welcome.png");
+    assert.equal(welcomePhoto.type, "image/png");
+    assert.ok(welcomePhoto.size > 0);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
