@@ -63,7 +63,7 @@ test("closed take-profit events use the Take Profit image", () => {
   assert.equal(eventImage("target_hit", { index: 1 }, "short"), "take-profit-short");
   assert.equal(eventImage("target_hit", { index: 1 }), "take-profit");
   assert.equal(eventImage("closed", { reason: "stop" }), "stop-loss");
-  assert.equal(eventImage("closed", { reason: "breakeven" }), null);
+  assert.equal(eventImage("closed", { reason: "breakeven" }), "breakeven-stop");
 });
 
 test("entry metrics as CAB: OI, CVD, takers, volume, liquidations, funding BingX + CoinGlass, WI, crowd, OB", async () => {

@@ -14,6 +14,7 @@ const TAKE_PROFIT = "__BTC_TAKE_PROFIT__\n";
 const TAKE_PROFIT_LONG = "__BTC_TAKE_PROFIT_LONG__\n";
 const TAKE_PROFIT_SHORT = "__BTC_TAKE_PROFIT_SHORT__\n";
 const STOP_LOSS = "__BTC_STOP_LOSS__\n";
+const BREAKEVEN_STOP = "__BTC_BREAKEVEN_STOP__\n";
 const POSITION_UPDATE = "__BTC_POSITION_UPDATE__\n";
 const PHOTO_SENT = "__BTC_PHOTO_SENT__\n";
 
@@ -316,6 +317,7 @@ export function eventImage(kind: string, detail: Record<string, unknown> | null,
   if (kind === "closed") {
     if (detail?.reason === "take_profit") return takeProfitImage;
     if (detail?.reason === "stop") return "stop-loss";
+    if (detail?.reason === "breakeven") return "breakeven-stop";
   }
   return null;
 }
@@ -370,6 +372,7 @@ async function deliverBatch(patternLabel: (key: string) => string): Promise<void
         : selectedImage === "take-profit-short" ? TAKE_PROFIT_SHORT
         : selectedImage === "take-profit" ? TAKE_PROFIT
         : selectedImage === "stop-loss" ? STOP_LOSS
+          : selectedImage === "breakeven-stop" ? BREAKEVEN_STOP
           : selectedImage === "position-update" ? POSITION_UPDATE : null;
     const text = marker ? `${marker}${body}` : body;
     await db.insert(btcTelegramDeliveriesTable).values([
@@ -429,6 +432,9 @@ async function deliverBatch(patternLabel: (key: string) => string): Promise<void
         } else if (body.startsWith(STOP_LOSS)) {
           image = "stop-loss";
           body = body.slice(STOP_LOSS.length);
+        } else if (body.startsWith(BREAKEVEN_STOP)) {
+          image = "breakeven-stop";
+          body = body.slice(BREAKEVEN_STOP.length);
         } else if (body.startsWith(POSITION_UPDATE)) {
           image = "position-update";
           body = body.slice(POSITION_UPDATE.length);

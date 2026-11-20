@@ -115,6 +115,12 @@ test("stop-loss photo uses its matching image asset", async () => {
     assert.equal(captured?.get("caption"), "Стоп-лосс");
     assert.equal(photo.name, "stop-loss.png");
     assert.ok(photo.size > 0);
+    await sendSignalPhoto("123", "Закрыто по безубытку", "breakeven-stop");
+    const breakevenPhoto = captured?.get("photo") as File;
+    assert.equal(captured?.get("caption"), "Закрыто по безубытку");
+    assert.equal(breakevenPhoto.name, "breakeven-stop.png");
+    assert.equal(breakevenPhoto.type, "image/png");
+    assert.ok(breakevenPhoto.size > 0);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
