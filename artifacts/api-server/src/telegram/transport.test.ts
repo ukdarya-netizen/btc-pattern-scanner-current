@@ -32,8 +32,8 @@ test("signal photo uses Telegram multipart upload with its caption", async () =>
     assert.equal(captured?.get("chat_id"), "123");
     assert.equal(captured?.get("caption"), "BTC test signal");
     const photo = captured?.get("photo") as File;
-    assert.equal(photo.name, "new-signal.jpg");
-    assert.equal(photo.type, "image/jpeg");
+    assert.equal(photo.name, "new-signal.png");
+    assert.equal(photo.type, "image/png");
     assert.ok(photo.size > 0);
     await sendSignalPhoto("123", "Добро пожаловать", "welcome");
     const welcomePhoto = captured?.get("photo") as File;
