@@ -215,6 +215,20 @@ export function sendQuiet(chatId: string | null, text: string, keyboard?: Inline
   void sendMessageKb(chatId, text, keyboard).catch((err) => logger.warn({ err }, "btc: bot message not delivered"));
 }
 
+function sendSubscriptionStartedQuiet(chatId: string | null, until: Date | null): void {
+  if (!chatId) return;
+  void (async () => {
+    const text = subscriptionStartedText(until);
+    if (!await imageFile("subscription-activated")) {
+      await sendMessageKb(chatId, text);
+      return;
+    }
+    const { caption, remainder } = splitSignalCaption(text);
+    await sendSignalPhoto(chatId, caption, "subscription-activated");
+    if (remainder) await sendMessageKb(chatId, remainder);
+  })().catch((err) => logger.warn({ err }, "btc: subscription activation message not delivered"));
+}
+
 let botUsername: string | null = null;
 /** Bot @username for the registration hint (getMe, cached). */
 export async function getBotUsername(): Promise<string | null> {
@@ -261,7 +275,8 @@ async function handleCallback(cq: NonNullable<TelegramUpdate["callback_query"]>)
         [id, until, wasActive],
       );
       await editMessage(chatId, msg.message_id, `✅ ${before.name} одобрен(а)\n📧 ${before.email}\n📅 до ${ownerDate(until)}`);
-      sendQuiet(before.chat_id, wasActive ? subscriptionRenewedText(until) : subscriptionStartedText(until));
+      if (wasActive) sendQuiet(before.chat_id, subscriptionRenewedText(until));
+      else sendSubscriptionStartedQuiet(before.chat_id, until);
     } else {
       await pool.query("UPDATE btc_users SET status = 'blocked', approved_at = NULL WHERE id = $1", [id]);
       await editMessage(chatId, msg.message_id, `❌ ${before.name} заблокирован(а)\n📧 ${before.email}`);

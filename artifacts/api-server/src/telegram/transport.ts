@@ -66,7 +66,7 @@ export async function sendMessage(chatId: string, text: string): Promise<void> {
   await telegramCall("sendMessage", { chat_id: chatId, text, disable_web_page_preview: true });
 }
 
-export type SignalImage = "new-signal" | "welcome" | "take-profit" | "take-profit-long" | "take-profit-short" | "stop-loss" | "position-update" | "market-update" | "daily-report" | "weekly-report" | "monthly-report";
+export type SignalImage = "new-signal" | "welcome" | "subscription-activated" | "take-profit" | "take-profit-long" | "take-profit-short" | "stop-loss" | "position-update" | "market-update" | "daily-report" | "weekly-report" | "monthly-report";
 
 /**
  * Telegram images are used for signal events, the morning market update, and scheduled reports.
