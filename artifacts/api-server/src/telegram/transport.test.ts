@@ -141,7 +141,8 @@ test("position-update photo uses its matching image asset", async () => {
     await sendSignalPhoto("123", "Обновление позиции", "position-update");
     const photo = captured?.get("photo") as File;
     assert.equal(captured?.get("caption"), "Обновление позиции");
-    assert.equal(photo.name, "position-update.jpg");
+    assert.equal(photo.name, "position-update.png");
+    assert.equal(photo.type, "image/png");
     assert.ok(photo.size > 0);
   } finally {
     globalThis.fetch = originalFetch;

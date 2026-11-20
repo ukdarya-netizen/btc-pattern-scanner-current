@@ -72,7 +72,7 @@ export type SignalImage = "new-signal" | "welcome" | "subscription-activated" | 
  * Telegram images are used for signal events, the morning market update, and scheduled reports.
  */
 export async function imageFile(image: SignalImage): Promise<{ bytes: Buffer; type: string; name: string } | null> {
-  const candidates = image === "stop-loss"
+  const candidates = image === "stop-loss" || image === "position-update"
     ? [["png", "image/png"], ["jpg", "image/jpeg"], ["jpeg", "image/jpeg"]] as const
     : [["jpg", "image/jpeg"], ["jpeg", "image/jpeg"], ["png", "image/png"]] as const;
   for (const [ext, type] of candidates) {
