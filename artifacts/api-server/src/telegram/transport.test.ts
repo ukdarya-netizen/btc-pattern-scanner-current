@@ -57,6 +57,12 @@ test("take-profit photo uses its matching image asset", async () => {
     assert.equal(captured?.get("caption"), "Цель 1 достигнута");
     assert.equal(photo.name, "take-profit.jpg");
     assert.ok(photo.size > 0);
+    await sendSignalPhoto("123", "Лонг достиг цели", "take-profit-long");
+    const longPhoto = captured?.get("photo") as File;
+    assert.equal(captured?.get("caption"), "Лонг достиг цели");
+    assert.equal(longPhoto.name, "take-profit-long.png");
+    assert.equal(longPhoto.type, "image/png");
+    assert.ok(longPhoto.size > 0);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
