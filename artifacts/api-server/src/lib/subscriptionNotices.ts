@@ -47,7 +47,12 @@ export async function runSubscriptionNotices(now = Date.now()): Promise<void> {
         await sendMessage(u.chat_id, WARNING_TEXT);
       }
       if (until.getTime() <= now && await claim(`sub_end:${u.id}:${stamp}`, ENDED_TEXT)) {
-        if (u.chat_id) await sendMessage(u.chat_id, ENDED_TEXT).catch(() => undefined);
+        if (u.chat_id) {
+          const notice = await imageFile("subscription-expired")
+            ? sendSignalPhoto(u.chat_id, ENDED_TEXT, "subscription-expired")
+            : sendMessage(u.chat_id, ENDED_TEXT);
+          await notice.catch(() => undefined);
+        }
         ended.push(`• ${u.name} (${u.email}${u.chat_id ? ` · ID ${u.chat_id}` : ""})`);
       }
     } catch (err) {
