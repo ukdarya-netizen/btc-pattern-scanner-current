@@ -14,6 +14,7 @@ import { Health } from "./pages/Health";
 import { Subscribers } from "./pages/Subscribers";
 import { Reference } from "./pages/Reference";
 import { LanguageToggle } from "./components/LanguageToggle";
+import { computeBotHealthOverall, type BotHealth } from "./lib/botHealthLevel";
 
 /** Navigation on the left, as in CAB and Nihilist (owner 2026-11-12). «Подписчики» and Bot Health — owner only. */
 const NAV: Array<{ tab: Tab; label: string; sub: string; icon: typeof Target; owner?: boolean }> = [
@@ -79,9 +80,26 @@ export default function App() {
   const [page, setPage] = useState<AuthPage | null>(authPage);
   const [menu, setMenu] = useState(false);
   const owner = sess?.role === "owner";
+  const [healthData, setHealthData] = useState<BotHealth | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
   useHeartbeat(Boolean(sess));
   const pending = usePendingCount(owner);
   const logout = (msg: string | null = null) => { saveSession(null); setSess(null); setNotice(msg); window.location.hash = "login"; };
+
+  useEffect(() => {
+    if (!owner) {
+      setHealthData(null);
+      setHealthError(null);
+      return;
+    }
+    let alive = true;
+    const load = () => getJson<BotHealth>("/api/btc/health")
+      .then((data) => { if (alive) { setHealthData(data); setHealthError(null); } })
+      .catch((err) => { if (alive) setHealthError(err instanceof Error ? err.message : String(err)); });
+    void load();
+    const timer = setInterval(load, 60_000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [owner]);
 
   const setTab = (t: Tab) => { setTabState(t); setMenu(false); window.location.hash = t; document.getElementById("content")?.scrollTo({ top: 0 }); };
   // «history» (from Overview / Patterns) = «Открытые позиции», scrolled to the history block with the filter set.
@@ -142,6 +160,7 @@ export default function App() {
   // Owner 2026-11-14: Решения, Подписчики, Bot Health — owner only; a subscriber opening such a link sees «Обзор».
   const shown: Tab = !owner && NAV.some((n) => n.owner && n.tab === tab) ? "overview" : tab;
   const current = nav.find((n) => n.tab === shown) ?? NAV.find((n) => n.tab === "overview")!;
+  const healthCritical = owner && computeBotHealthOverall(healthData).level === "critical";
   const navItem = (n: (typeof NAV)[number], big = false) => {
     const Icon = n.icon;
     const active = shown === n.tab;
@@ -153,6 +172,7 @@ export default function App() {
           <span className="flex items-center justify-between gap-2 font-medium">{n.label}
             {n.tab === "positions" && data.open.length > 0 && <span className="rounded-full bg-gold px-1.5 text-[10px] font-bold text-black">{data.open.length}</span>}
             {n.tab === "subscribers" && pending > 0 && <span className="rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">+{pending}</span>}
+            {n.tab === "health" && healthCritical && <span aria-label="Требует внимания" className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-[11px] font-black leading-none text-white">!</span>}
           </span>
           <span className="text-xs font-normal opacity-60">{n.sub}</span>
         </span>
@@ -212,7 +232,7 @@ export default function App() {
           {shown === "subscribers" && owner && <Subscribers />}
           {shown === "market" && <Market data={raw} owner={owner} />}
           {shown === "decisions" && owner && <Decisions data={raw} label={label} />}
-          {shown === "health" && owner && <Health />}
+          {shown === "health" && owner && <Health data={healthData} error={healthError} />}
           <footer className="pt-6 text-center text-[10px] uppercase tracking-[0.35em] text-gold/50">Honey badger don't care · время Дубай</footer>
         </div>
       </main>

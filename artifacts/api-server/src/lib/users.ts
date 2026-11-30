@@ -13,6 +13,7 @@ import { promisify } from "node:util";
 import type { NextFunction, Request, Response } from "express";
 import { pool } from "@workspace/db";
 import { logger } from "./logger";
+import { securityKindForAccessCode } from "./securityMonitor";
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -193,11 +194,23 @@ export async function requireUser(req: AuthedRequest, res: Response, next: NextF
   try {
     const token = bearer(req);
     const p = token ? verifyToken(token) : null;
-    if (!p) { res.status(401).json({ error: "Требуется вход", code: "auth_required" }); return; }
+    if (!p) {
+      res.locals.securityKind = "invalid_token";
+      res.status(401).json({ error: "Требуется вход", code: "auth_required" });
+      return;
+    }
     const user = await userById(p.uid);
-    if (!user || user.email !== p.email) { res.status(401).json({ error: "Требуется вход", code: "auth_required" }); return; }
+    if (!user || user.email !== p.email) {
+      res.locals.securityKind = "invalid_token";
+      res.status(401).json({ error: "Требуется вход", code: "auth_required" });
+      return;
+    }
     const denied = accessError(accessStatus(user));
-    if (denied) { res.status(denied.status).json({ error: denied.error, code: denied.code }); return; }
+    if (denied) {
+      res.locals.securityKind = securityKindForAccessCode(denied.code);
+      res.status(denied.status).json({ error: denied.error, code: denied.code });
+      return;
+    }
     req.user = user;
     req.role = isOwnerEmail(user.email) ? "owner" : "user";
     next();

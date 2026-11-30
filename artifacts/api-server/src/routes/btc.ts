@@ -9,6 +9,7 @@ import { openSignalCount } from "../tracker/tracker";
 import { engineHealth } from "../engine/runtime";
 import { logger } from "../lib/logger";
 import { healthSnapshot } from "../lib/apiHealth";
+import { getSecurityHealth } from "../lib/securityMonitor";
 import { candleCoverage, decisionOutcomes } from "../analysis/candleStore";
 import { coinglassGovernorStats } from "../market/coinglass";
 import { isOwnerReq, ownerOnly } from "../lib/users";
@@ -92,6 +93,7 @@ router.get("/btc/health", ownerOnly, async (_req, res) => {
     db: { ok: dbPingMs !== null, pingMs: dbPingMs },
     telegram,
     reports,
+    security: getSecurityHealth(),
     openSignals: openSignalCount(),
     patterns: { total: PATTERNS.filter((p) => !p.off).length, live: PATTERNS.filter((p) => p.live && !p.off).length },
   });
