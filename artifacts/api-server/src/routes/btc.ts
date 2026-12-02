@@ -15,6 +15,7 @@ import { coinglassGovernorStats } from "../market/coinglass";
 import { isOwnerReq, ownerOnly } from "../lib/users";
 import { historyCsv } from "../analysis/historyStudy";
 import { getLucyReplayStatus, LucyReplayActionError, replaySignal13ToLucy } from "../trading/relay";
+import { DEFAULT_STEP, SCOPES, TF_MS, footprintBars, footprintStatus, type FpTf, type Scope } from "../market/footprint";
 
 const router = Router();
 const clampLimit = (raw: unknown, max = 500) => Math.min(Math.max(Number(raw) || 100, 1), max);
@@ -38,6 +39,25 @@ router.post("/btc/signals/13/replay-to-lucy", ownerOnly, async (_req, res) => {
     }
     logger.error({ err }, "btc: Lucy replay action failed");
     res.status(500).json({ error: "replay_failed" });
+  }
+});
+
+/**
+ * Our own footprint (owner 2026-12-02): bars of 5m / 15m / 1h / 4h, all venues or one, up to 200 bars ending at `end`
+ * (ISO or ms; default now). Levels in BTC: [price, taker buys, taker sells]. Owner also gets the stream status.
+ */
+router.get("/btc/footprint", async (req, res) => {
+  try {
+    const tf = (Object.keys(TF_MS).includes(String(req.query.tf)) ? String(req.query.tf) : "15m") as FpTf;
+    const scope = (SCOPES.includes(String(req.query.scope) as Scope) ? String(req.query.scope) : "all") as Scope;
+    const bars = Math.min(Math.max(Number(req.query.bars) || 48, 1), 200);
+    const endRaw = req.query.end ? (Number.isFinite(Number(req.query.end)) ? Number(req.query.end) : Date.parse(String(req.query.end))) : undefined;
+    const step = Number(req.query.step) || DEFAULT_STEP[tf];
+    const list = await footprintBars({ tf, scope, bars, step, end: Number.isFinite(endRaw) ? endRaw : undefined });
+    res.json({ tf, scope, step: Math.max(10, Math.round(step / 10) * 10), bars: list, ...(isOwnerReq(req) ? { status: footprintStatus() } : {}) });
+  } catch (err) {
+    logger.error({ err }, "btc: footprint failed");
+    res.status(500).json({ error: "footprint_failed" });
   }
 });
 

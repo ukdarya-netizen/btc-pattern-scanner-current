@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, BookOpen, Gauge, LineChart as LineChartIcon, HeartPulse, Layers, LogOut, MoreHorizontal, Target, Users, X } from "lucide-react";
+import { Activity, BarChart3, BookOpen, Gauge, LineChart as LineChartIcon, HeartPulse, Layers, LogOut, MoreHorizontal, Target, Users, X } from "lucide-react";
 import { AuthError, type Decision, type Metrics, type OutcomeGroup, type Session, type Signal, type Status, asset, currentSession, getJson, post, price, saveSession, time } from "./lib/api";
 import { Login, Register, ResetPassword } from "./pages/Auth";
 import { type Data, type Filter, type Mode, NO_FILTER, type Period, type Tab, periodOptions } from "./lib/data";
@@ -13,6 +13,7 @@ import { Market } from "./pages/Market";
 import { Health } from "./pages/Health";
 import { Subscribers } from "./pages/Subscribers";
 import { Reference } from "./pages/Reference";
+import { Footprint } from "./pages/Footprint";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { computeBotHealthOverall, type BotHealth } from "./lib/botHealthLevel";
 
@@ -24,6 +25,8 @@ const NAV: Array<{ tab: Tab; label: string; sub: string; icon: typeof Target; ow
   { tab: "patterns", label: "Паттерны", sub: "результат каждого", icon: Layers },
   // Owner 2026-11-13: everything about the market on one tab, for everyone.
   { tab: "market", label: "Рынок", sub: "дельта · OI · фандинг · доминация · S&P 500", icon: LineChartIcon },
+  // Owner 2026-12-02: our own footprint, collected by the bot from the exchanges' trade streams.
+  { tab: "footprint", label: "Footprint", sub: "объём по уровням цены · дельта", icon: BarChart3 },
   { tab: "reference", label: "Справочник", sub: "паттерны · ведение сделки", icon: BookOpen },
   { tab: "subscribers", label: "Подписчики", sub: "дашборд + Telegram-бот", icon: Users, owner: true },
   { tab: "health", label: "Bot Health", sub: "сервер · сканер · сервисы · Telegram", icon: HeartPulse, owner: true },
@@ -231,6 +234,7 @@ export default function App() {
           {shown === "reference" && <Reference data={data} />}
           {shown === "subscribers" && owner && <Subscribers />}
           {shown === "market" && <Market data={raw} owner={owner} />}
+          {shown === "footprint" && <Footprint />}
           {shown === "decisions" && owner && <Decisions data={raw} label={label} />}
           {shown === "health" && owner && <Health data={healthData} error={healthError} />}
           <footer className="pt-6 text-center text-[10px] uppercase tracking-[0.35em] text-gold/50">Honey badger don't care · время Дубай</footer>

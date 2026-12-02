@@ -10,6 +10,7 @@ import {
 } from "../lib/tradeMath";
 import { getClosedCandles, getFundingRate, INTERVAL_MS, type Interval } from "../market/bingx";
 import { getBtcFlow } from "../market/coinglass";
+import { footprintAtEntry } from "../market/footprint";
 import { getMarketContext } from "../market/context";
 import { trackSignal } from "../tracker/tracker";
 import { PATTERNS, type Pattern, type PatternResult } from "./patterns";
@@ -118,6 +119,11 @@ async function openSignal(pattern: Pattern, snapshot: Snapshot, candleCloseAt: n
     getClosedCandles("1h", 760, now.getTime()).then((c1h) => aggVolumeStudy(c1h, entry, now.getTime())),
     new Promise<Record<string, unknown>>((res) => setTimeout(() => res({ version: 1, error: "timeout_8s" }), 8_000)),
   ]).catch((err) => ({ version: 1, error: err instanceof Error ? err.message.slice(0, 120) : String(err) }));
+  // Owner 2026-12-02: our own footprint at the entry (last three 15m bars and the one in progress), recorded only.
+  const footprint = await Promise.race([
+    footprintAtEntry(entry, stopPrice, pattern.direction, now.getTime()),
+    new Promise<Record<string, unknown>>((res) => setTimeout(() => res({ version: 1, error: "timeout_3s" }), 3_000)),
+  ]).catch((err) => ({ version: 1, error: err instanceof Error ? err.message.slice(0, 120) : String(err) }));
   const others = await db.select({ id: btcSignalsTable.id, patternKey: btcSignalsTable.patternKey, direction: btcSignalsTable.direction, detectedAt: btcSignalsTable.detectedAt })
     .from(btcSignalsTable).where(eq(btcSignalsTable.status, "open")).catch(() => []);
   const openOthers = others.map((o) => ({ id: o.id, pattern: o.patternKey, direction: o.direction, sameDirection: o.direction === pattern.direction, openedAt: o.detectedAt }));
@@ -135,7 +141,7 @@ async function openSignal(pattern: Pattern, snapshot: Snapshot, candleCloseAt: n
     detectedAt: now,
     candleCloseAt: new Date(candleCloseAt),
     expiresAt: new Date(now.getTime() + profile.maxHoldMs),
-    metrics: { ...snapshot.metrics, ...(result.detail ? { pattern: result.detail } : {}), entryStudy: study, aggVolume, openSignalsAtEntry: openOthers },
+    metrics: { ...snapshot.metrics, ...(result.detail ? { pattern: result.detail } : {}), entryStudy: study, aggVolume, footprint, openSignalsAtEntry: openOthers },
     updatedAt: now,
   }).returning();
   if (!row) return "insert_failed";
