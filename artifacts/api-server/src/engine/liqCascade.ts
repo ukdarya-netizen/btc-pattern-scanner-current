@@ -7,7 +7,9 @@
  *     exchanges) with long liquidations ≥ SPIKE_MULT × the average hour of the 24 h before it, at least
  *     SPIKE_MIN_USD, while price fell ≥ SPIKE_PRICE_PCT over that hour.
  *  2. Exhaustion — on the bar just closed long liquidations are ≤ 25% of the biggest 15m bar of the spike
- *     and the last hour holds ≤ 50% of the spike hour (CAB's liqExhausted).
+ *     and the last hour holds ≤ 50% of the spike hour (CAB's liqExhausted). Shorts (owner 2026-12-02, by the live
+ *     signals and the rejected setups): the last hour ≤ 15% of the spike hour — while shorts are still being
+ *     liquidated the squeeze is not over (#23, #25, #30 entered at 20–33% and were stopped; #8, #18, #28 at 5–8%).
  *  3. Reaction — the bar just closed has a lower wick ≥ WICK_MIN_PCT of the price (CAB's lower-wick gate,
  *     scaled to BTC) and closes in its upper half.
  *  4. Once per spike — the first bar after the spike that meets 2 and 3 (a later bar never re-fires it).
@@ -28,6 +30,8 @@ export const LC = {
   WATCH_BARS: 48, // 12 h of 15m bars
   EXHAUST_BAR_SHARE: 0.25,
   EXHAUST_HOUR_SHARE: 0.5,
+  /** Owner 2026-12-02: shorts only — the last hour of short liquidations ≤ 15% of the spike hour. */
+  SHORT_EXHAUST_HOUR_SHARE: 0.15,
   WICK_MIN_PCT: 0.4,
   STOP_ATR: 0.15,
   TARGETS_R: [1.5, 3] as const,
@@ -75,7 +79,8 @@ export function cascadeState(bars: Bar[], dir: 1 | -1) {
   const qualifies = (m: number) => {
     const b = bars[m]!;
     const lastHour = hour(m);
-    const exhausted = b.liq <= LC.EXHAUST_BAR_SHARE * peakBar && lastHour !== null && lastHour <= LC.EXHAUST_HOUR_SHARE * spikeHour;
+    const hourShare = dir === 1 ? LC.EXHAUST_HOUR_SHARE : LC.SHORT_EXHAUST_HOUR_SHARE;
+    const exhausted = b.liq <= LC.EXHAUST_BAR_SHARE * peakBar && lastHour !== null && lastHour <= hourShare * spikeHour;
     const range = b.h - b.l;
     const wick = dir === 1 ? Math.min(b.o, b.c) - b.l : b.h - Math.max(b.o, b.c);
     const wickPct = (wick / b.c) * 100;
@@ -113,6 +118,7 @@ export function evaluateLiqCascade(snapshot: Snapshot, direction: Direction): Pa
     spikeHourUsd: Math.round(st.spikeHourUsd), baselineHourUsd: st.baselineHourUsd === null ? null : Math.round(st.baselineHourUsd),
     spikeMult: st.baselineHourUsd ? r(st.spikeHourUsd / st.baselineHourUsd, 2) : null, spikeMovePct: r(st.spikeMovePct, 3),
     peakBarUsd: Math.round(st.peakBarUsd), lastBarUsd: Math.round(st.lastBarUsd), lastHourUsd: st.lastHourUsd === null ? null : Math.round(st.lastHourUsd),
+    lastHourShareOfSpikePct: st.lastHourUsd === null || !st.spikeHourUsd ? null : r((st.lastHourUsd / st.spikeHourUsd) * 100, 1),
     barsSinceSpike: st.barsSinceSpike, cascadeExtreme: st.extreme, exhausted: st.now.exhausted,
     reactionWickPct: r(st.now.wickPct, 3), closeInReactionHalf: st.now.upperHalf, firedBeforeForSpike: st.firedBefore,
     atr1h: a, params: LC,
