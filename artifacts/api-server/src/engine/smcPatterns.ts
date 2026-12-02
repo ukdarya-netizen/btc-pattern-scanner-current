@@ -9,7 +9,9 @@
  * the liquidation guard applies. Nihilist's long entry filter (stop ≥ 7%, block ≥ 4% of price, ATR 1H ≥ 1.2%)
  * is altcoin-sized and would stop every BTC signal: its values are recorded, not applied.
  * One move = one signal per side (Nihilist rule): when several combos fire on the same bar, the highest
- * priority opens (1d_1h, 1d_30m, 4h_1h, 4h_30m), the others are recorded as duplicates.
+ * priority opens (1d_1h, 1d_30m, 4h_1h, 4h_30m), the others are recorded as duplicates. Owner 2026-12-02: and
+ * while a Smart Money signal of a side is open, no other combo opens on that side (engine/scanner.ts,
+ * reason smc_open_same_side).
  */
 import type { Direction, ProfileKey } from "../config/profiles";
 import type { Pattern, PatternResult } from "./patterns";

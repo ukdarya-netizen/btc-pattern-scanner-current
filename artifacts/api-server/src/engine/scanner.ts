@@ -1,5 +1,5 @@
 import { db, btcDecisionsTable, btcMarketSnapshotsTable, btcSignalEventsTable, btcSignalsTable } from "@workspace/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { PROFILES, type ProfileKey, type TargetSpec } from "../config/profiles";
 import { logger } from "../lib/logger";
 import {
@@ -206,9 +206,20 @@ export async function runCycle(currentPrice: () => Promise<number>, now = Date.n
           const existing = await db.select({ id: btcSignalsTable.id }).from(btcSignalsTable).where(and(
             eq(btcSignalsTable.patternKey, pattern.key), eq(btcSignalsTable.status, "open"),
           )).limit(1);
+          // Owner 2026-12-02 (Nihilist rule, one trade per side): while any Smart Money signal of this direction
+          // is open, no other Smart Money combo opens on the same side — the same move fired twice on different
+          // bars (#11/#12, #16/#17, #6/#7). Other methods are not affected.
+          const smcBusy = !existing.length && pattern.key.startsWith("smc_")
+            ? await db.select({ id: btcSignalsTable.id, patternKey: btcSignalsTable.patternKey }).from(btcSignalsTable).where(and(
+              like(btcSignalsTable.patternKey, `smc\\_%\\_${pattern.direction}`), eq(btcSignalsTable.status, "open"),
+            )).limit(1)
+            : [];
           if (existing.length) {
             decision = "suppressed";
             reasons = ["open_signal_exists"];
+          } else if (smcBusy.length) {
+            decision = "suppressed";
+            reasons = [`smc_open_same_side:${smcBusy[0]!.patternKey}#${smcBusy[0]!.id}`];
           } else {
             const entry = await currentPrice();
             const opened = await openSignal(pattern, snapshot, candleCloseAt, entry, result);
