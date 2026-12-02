@@ -1,5 +1,6 @@
 import { logger } from "../lib/logger";
 import { startTradingRelay } from "../trading/relay";
+import { startFootprint } from "../market/footprint";
 import { getLastPrice, startLastPriceStream } from "../market/bingx";
 import { syncCandles } from "../analysis/candleStore";
 import { deliverNext } from "../telegram/telegram";
@@ -56,6 +57,8 @@ export async function startEngine(): Promise<void> {
   // Owner 2026-11-14: channel trades to Lucy's Trading Bot (off without BTC_TRADING_* secrets).
   startTradingRelay();
   startOpsMonitor(() => scannerStatus);
+  // Owner 2026-12-02: our own footprint from the live trade streams of Binance, Bybit, OKX, BingX and Binance spot.
+  startFootprint();
 
   stream = startLastPriceStream({
     onTick: (tick) => {

@@ -137,3 +137,31 @@ export const btcCandlesTable = pgTable("btc_candles", {
 }, (t) => ({
   pk: uniqueIndex("btc_candles_pk").on(t.interval, t.openTime),
 }));
+
+/**
+ * Footprint (owner 2026-12-02): our own, built by the bot from the exchanges' live trade streams (no archives).
+ * One row per venue and 5m bar: taker buys / sells in BTC by $10 price level. complete = the stream of that venue
+ * was up for the whole bar (a restart or a reconnect inside the bar leaves it incomplete; never back-filled).
+ */
+export const btcFootprintTable = pgTable("btc_footprint", {
+  venue: text("venue").notNull(), // binance_fut | bybit_fut | okx_fut | bingx_fut | binance_spot
+  barStart: timestamp("bar_start", { withTimezone: true }).notNull(),
+  step: doublePrecision("step").notNull(),
+  open: doublePrecision("open").notNull(),
+  high: doublePrecision("high").notNull(),
+  low: doublePrecision("low").notNull(),
+  close: doublePrecision("close").notNull(),
+  buyQty: doublePrecision("buy_qty").notNull(),
+  sellQty: doublePrecision("sell_qty").notNull(),
+  buyCount: integer("buy_count").notNull(),
+  sellCount: integer("sell_count").notNull(),
+  /** [[price, buyQty, sellQty, buyCount, sellCount], …] by price; price = lower bound of the level. */
+  levels: jsonb("levels").notNull(),
+  complete: boolean("complete").notNull(),
+  firstTradeAt: timestamp("first_trade_at", { withTimezone: true }).notNull(),
+  lastTradeAt: timestamp("last_trade_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  pk: uniqueIndex("btc_footprint_pk").on(t.venue, t.barStart),
+  barIdx: index("btc_footprint_bar_idx").on(t.barStart),
+}));

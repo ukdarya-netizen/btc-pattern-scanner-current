@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { type LucySignalReplayStatus, type Metrics, type PathPoint, type Signal, REASON, dir, duration, getJson, getLucyReplayStatus, heldMs, isOwner, num, price, replaySignal13ToLucy, signed, time, usd } from "../lib/api";
 import { MetricsGrid } from "./MetricsGrid";
+import { SignalFootprint } from "./Footprint";
 import { Card, Pill } from "./ui";
 
 type AfterPoint = {
@@ -114,6 +115,14 @@ export function SignalDetail({ s, label, onClose }: { s: Signal; label: string; 
         )}
       </div>
       <p className="mb-3 mt-1 text-xs text-muted-foreground">Движение от входа в сторону сделки по 5-минутным снимкам: серым — 6 ч до входа, золотом — в сделке, пунктиром — 7 дней после закрытия.</p>
+      <div className="mb-4">
+        <div className="mb-1 text-xs uppercase tracking-wider text-muted-foreground">Footprint у входа (15m, все биржи)</div>
+        <SignalFootprint detectedAt={s.detectedAt} marks={[
+          { price: s.entryPrice, label: "вход", color: "#d8c9a6" },
+          { price: s.initialStopPrice ?? s.stopPrice, label: "стоп", color: "#e2445c" },
+          ...s.targets.map((t, i) => ({ price: t.price, label: `цель ${i + 1}`, color: "#34d399" })),
+        ]} />
+      </div>
       {traj.length > 0 && (
         <div className="mb-4 overflow-x-auto">
           <div className="mb-1 text-xs uppercase tracking-wider text-muted-foreground">Снимки сигнала (15m … 72h, далее раз в сутки, и на закрытии)</div>

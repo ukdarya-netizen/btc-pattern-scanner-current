@@ -25,7 +25,7 @@ export type Filter = {
 };
 export const NO_FILTER: Filter = { pattern: "", direction: "", style: "", result: "all", reason: "" };
 
-export type Tab = "positions" | "overview" | "history" | "patterns" | "market" | "reference" | "subscribers" | "decisions" | "health";
+export type Tab = "positions" | "overview" | "history" | "patterns" | "market" | "footprint" | "reference" | "subscribers" | "decisions" | "health";
 
 /** Result of a trade: the clean price move, no leverage, no fees (owner 2026-11-12). */
 export const res = (s: Signal) => s.pnlPricePct ?? 0;
