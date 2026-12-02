@@ -9,13 +9,37 @@ import { openSignalCount } from "../tracker/tracker";
 import { engineHealth } from "../engine/runtime";
 import { logger } from "../lib/logger";
 import { healthSnapshot } from "../lib/apiHealth";
+import { getSecurityHealth } from "../lib/securityMonitor";
 import { candleCoverage, decisionOutcomes } from "../analysis/candleStore";
 import { coinglassGovernorStats } from "../market/coinglass";
 import { isOwnerReq, ownerOnly } from "../lib/users";
 import { historyCsv } from "../analysis/historyStudy";
+import { getLucyReplayStatus, LucyReplayActionError, replaySignal13ToLucy } from "../trading/relay";
 
 const router = Router();
 const clampLimit = (raw: unknown, max = 500) => Math.min(Math.max(Number(raw) || 100, 1), max);
+
+router.get("/btc/signals/13/replay-to-lucy", ownerOnly, async (_req, res) => {
+  try {
+    res.json(await getLucyReplayStatus());
+  } catch (err) {
+    logger.error({ err }, "btc: Lucy replay status failed");
+    res.status(500).json({ error: "replay_status_failed" });
+  }
+});
+
+router.post("/btc/signals/13/replay-to-lucy", ownerOnly, async (_req, res) => {
+  try {
+    res.json(await replaySignal13ToLucy());
+  } catch (err) {
+    if (err instanceof LucyReplayActionError) {
+      res.status(err.status).json({ error: err.code });
+      return;
+    }
+    logger.error({ err }, "btc: Lucy replay action failed");
+    res.status(500).json({ error: "replay_failed" });
+  }
+});
 
 router.get("/btc/status", (req, res) => {
   const owner = isOwnerReq(req);
@@ -69,6 +93,7 @@ router.get("/btc/health", ownerOnly, async (_req, res) => {
     db: { ok: dbPingMs !== null, pingMs: dbPingMs },
     telegram,
     reports,
+    security: getSecurityHealth(),
     openSignals: openSignalCount(),
     patterns: { total: PATTERNS.filter((p) => !p.off).length, live: PATTERNS.filter((p) => p.live && !p.off).length },
   });

@@ -77,6 +77,35 @@ export function classifyReceipt(kind: "signal" | "command", status: number, body
   if (status === 400 || status === 422) return "quarantined";
   return "retry";
 }
+
+export type ReplayResponseKind = "json" | "html" | "text" | "empty";
+export function inspectReplayResponse(
+  status: number,
+  contentType: string | null,
+  text: string,
+  expectedSignalId: string,
+): { responseKind: ReplayResponseKind; acceptedByHttp: boolean; storedConfirmed: boolean } {
+  const trimmed = text.trimStart();
+  const mediaType = contentType?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  const responseKind: ReplayResponseKind =
+    !text.trim() ? "empty"
+      : mediaType.includes("json") || trimmed.startsWith("{") || trimmed.startsWith("[") ? "json"
+      : mediaType === "text/html" || trimmed.startsWith("<") ? "html"
+      : "text";
+  const acceptedByHttp = (status >= 200 && status < 300) || status === 409;
+  let body: unknown = null;
+  if (responseKind === "json") {
+    try { body = JSON.parse(text); } catch { /* malformed JSON is not a storage acknowledgement */ }
+  }
+  const record = body !== null && typeof body === "object" ? body as Record<string, unknown> : null;
+  const acknowledgedId = record?.sourceSignalId ?? record?.signalId;
+  const storedConfirmed =
+    acceptedByHttp &&
+    record?.stored === true &&
+    acknowledgedId === expectedSignalId;
+  return { responseKind, acceptedByHttp, storedConfirmed };
+}
+
 const MAX_BACKOFF_MS = 10 * 60_000;
 export const backoffMs = (attempts: number) => Math.min(30_000 * 2 ** Math.min(Math.max(attempts, 1) - 1, 10), MAX_BACKOFF_MS);
 

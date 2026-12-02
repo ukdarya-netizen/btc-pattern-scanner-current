@@ -11,7 +11,10 @@ import { MARKET_MARK, parseReportMark } from "../stats/reports";
 const MAX_ATTEMPTS = 8;
 const NEW_SIGNAL = "__BTC_NEW_SIGNAL__\n";
 const TAKE_PROFIT = "__BTC_TAKE_PROFIT__\n";
+const TAKE_PROFIT_LONG = "__BTC_TAKE_PROFIT_LONG__\n";
+const TAKE_PROFIT_SHORT = "__BTC_TAKE_PROFIT_SHORT__\n";
 const STOP_LOSS = "__BTC_STOP_LOSS__\n";
+const BREAKEVEN_STOP = "__BTC_BREAKEVEN_STOP__\n";
 const POSITION_UPDATE = "__BTC_POSITION_UPDATE__\n";
 const PHOTO_SENT = "__BTC_PHOTO_SENT__\n";
 
@@ -306,13 +309,15 @@ export function formatEvent(signal: SignalRow, event: EventRow, patternLabel: st
 }
 
 /** Select the matching illustration for a persisted signal event. */
-export function eventImage(kind: string, detail: Record<string, unknown> | null): SignalImage | null {
+export function eventImage(kind: string, detail: Record<string, unknown> | null, direction?: string): SignalImage | null {
+  const takeProfitImage = direction === "long" ? "take-profit-long" : direction === "short" ? "take-profit-short" : "take-profit";
   if (kind === "opened") return "new-signal";
-  if (kind === "target_hit") return "take-profit";
+  if (kind === "target_hit") return takeProfitImage;
   if (kind === "position_update") return "position-update";
   if (kind === "closed") {
-    if (detail?.reason === "take_profit") return "take-profit";
+    if (detail?.reason === "take_profit") return takeProfitImage;
     if (detail?.reason === "stop") return "stop-loss";
+    if (detail?.reason === "breakeven") return "breakeven-stop";
   }
   return null;
 }
@@ -361,10 +366,13 @@ async function deliverBatch(patternLabel: (key: string) => string): Promise<void
     // Owner 2026-11-15: Russian only (the English copy of 2026-11-13 removed).
     const body = formatEvent(signal, event, patternLabel(signal.patternKey));
     const eventDetail = event.detail as Record<string, unknown>;
-    const selectedImage = eventImage(event.kind, eventDetail);
+    const selectedImage = eventImage(event.kind, eventDetail, signal.direction);
     const marker = selectedImage === "new-signal" ? NEW_SIGNAL
-      : selectedImage === "take-profit" ? TAKE_PROFIT
+      : selectedImage === "take-profit-long" ? TAKE_PROFIT_LONG
+        : selectedImage === "take-profit-short" ? TAKE_PROFIT_SHORT
+        : selectedImage === "take-profit" ? TAKE_PROFIT
         : selectedImage === "stop-loss" ? STOP_LOSS
+          : selectedImage === "breakeven-stop" ? BREAKEVEN_STOP
           : selectedImage === "position-update" ? POSITION_UPDATE : null;
     const text = marker ? `${marker}${body}` : body;
     await db.insert(btcTelegramDeliveriesTable).values([
@@ -404,17 +412,29 @@ async function deliverBatch(patternLabel: (key: string) => string): Promise<void
           body = body.slice(MARKET_MARK.length);
           if (await imageFile("market-update")) image = "market-update";
         } else if (report) {
-          // Daily, weekly, and monthly reports are always text-only.
           body = report.body;
+          // Each scheduled report has its own image.
+          if (report.kind === "daily" && await imageFile("daily-report")) image = "daily-report";
+          else if (report.kind === "weekly" && await imageFile("weekly-report")) image = "weekly-report";
+          else if (report.kind === "monthly" && await imageFile("monthly-report")) image = "monthly-report";
         } else if (body.startsWith(NEW_SIGNAL)) {
           image = "new-signal";
           body = body.slice(NEW_SIGNAL.length);
         } else if (body.startsWith(TAKE_PROFIT)) {
           image = "take-profit";
           body = body.slice(TAKE_PROFIT.length);
+        } else if (body.startsWith(TAKE_PROFIT_LONG)) {
+          image = "take-profit-long";
+          body = body.slice(TAKE_PROFIT_LONG.length);
+        } else if (body.startsWith(TAKE_PROFIT_SHORT)) {
+          image = "take-profit-short";
+          body = body.slice(TAKE_PROFIT_SHORT.length);
         } else if (body.startsWith(STOP_LOSS)) {
           image = "stop-loss";
           body = body.slice(STOP_LOSS.length);
+        } else if (body.startsWith(BREAKEVEN_STOP)) {
+          image = "breakeven-stop";
+          body = body.slice(BREAKEVEN_STOP.length);
         } else if (body.startsWith(POSITION_UPDATE)) {
           image = "position-update";
           body = body.slice(POSITION_UPDATE.length);

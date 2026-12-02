@@ -150,6 +150,36 @@ paths:
               schema:
                 $ref: "#/components/schemas/OkResponse"
 
+  /btc/signals/13/replay-to-lucy:
+    get:
+      operationId: getLucyReplayStatus
+      tags: [admin]
+      summary: Get the one-time Lucy replay status for BTC signal 13
+      responses:
+        "200":
+          description: Replay status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LucySignalReplayStatus"
+    post:
+      operationId: replaySignal13ToLucy
+      tags: [admin]
+      summary: Send BTC signal 13 once to Lucy with a new source signal ID
+      responses:
+        "200":
+          description: One delivery attempt and its acknowledgement status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LucySignalReplayResult"
+        "403":
+          description: Owner access required
+        "409":
+          description: Signal is not eligible or replay was already attempted
+        "503":
+          description: Production relay is not configured
+
 components:
   schemas:
     ApiStatusEntry:
@@ -181,6 +211,41 @@ components:
       properties:
         ok:
           type: boolean
+
+    LucySignalReplayResult:
+      type: object
+      required:
+        [sourceSignalId, attemptedAt, deliveryState, httpStatus, contentType, responseKind, acceptedByHttp, storedConfirmed]
+      properties:
+        sourceSignalId:
+          type: string
+        attemptedAt:
+          type: string
+        deliveryState:
+          type: string
+          enum: [sending, stored_confirmed, http_unconfirmed, rejected, unknown]
+        httpStatus:
+          type: ["integer", "null"]
+        contentType:
+          type: ["string", "null"]
+        responseKind:
+          type: string
+          enum: [json, html, text, empty, network_error]
+        acceptedByHttp:
+          type: boolean
+        storedConfirmed:
+          type: boolean
+
+    LucySignalReplayStatus:
+      type: object
+      required: [attempted, result]
+      properties:
+        attempted:
+          type: boolean
+        result:
+          anyOf:
+            - $ref: "#/components/schemas/LucySignalReplayResult"
+            - type: "null"
 
     AdminNotifyRequest:
       type: object

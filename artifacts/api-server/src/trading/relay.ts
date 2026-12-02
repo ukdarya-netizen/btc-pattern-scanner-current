@@ -14,8 +14,9 @@
  * signal (quarantined, with the answer). Only signals that opened at most 15 minutes before they are first seen
  * are sent (no backlog of old trades). Fail-closed: no token or URLs = nothing is sent; production only.
  */
+import { randomUUID } from "node:crypto";
 import { pool } from "@workspace/db";
-import { classifyReceipt, backoffMs, messagesOf, type EventRow, type SignalRow } from "./messages";
+import { classifyReceipt, backoffMs, inspectReplayResponse, messagesOf, type EventRow, type SignalRow } from "./messages";
 export { sourceSignalId } from "./messages";
 import { logger } from "../lib/logger";
 
@@ -30,12 +31,169 @@ export function relayEnabled(): boolean {
 }
 
 type Trading = { state: "sending" | "done" | "quarantined" | "skipped_old"; sent: number; attempts: number; nextAt: number; http: number | null; answer: string | null };
+export type LucySignalReplayResult = {
+  sourceSignalId: string;
+  attemptedAt: string;
+  deliveryState: "sending" | "stored_confirmed" | "http_unconfirmed" | "rejected" | "unknown";
+  httpStatus: number | null;
+  contentType: string | null;
+  responseKind: "json" | "html" | "text" | "empty" | "network_error";
+  acceptedByHttp: boolean;
+  storedConfirmed: boolean;
+};
+export type LucySignalReplayStatus = { attempted: boolean; result: LucySignalReplayResult | null };
+
+export class LucyReplayActionError extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(code);
+  }
+}
 
 async function setTrading(openedEventId: number, t: Trading): Promise<void> {
   await pool.query(`UPDATE btc_signal_events SET detail = detail || jsonb_build_object('trading', $2::jsonb) WHERE id = $1`, [openedEventId, JSON.stringify(t)]);
 }
 
 let delivering = false;
+
+/** Read the owner-only result without exposing the receiver's response body or credentials. */
+export async function getLucyReplayStatus(): Promise<LucySignalReplayStatus> {
+  const { rows } = await pool.query<{ result: LucySignalReplayResult | null }>(
+    `SELECT detail->'lucyReplay' AS result
+       FROM btc_signal_events
+      WHERE signal_id = 13 AND kind = 'opened'
+      LIMIT 1`,
+  );
+  const result = rows[0]?.result ?? null;
+  return { attempted: result !== null, result };
+}
+
+/**
+ * One owner-triggered send of signal 13 with a fresh receiver ID.
+ * It never reopens the BTC history row and never runs in development.
+ */
+export async function replaySignal13ToLucy(): Promise<LucySignalReplayResult> {
+  if (process.env.REPLIT_DEPLOYMENT !== "1") throw new LucyReplayActionError(503, "production_only");
+  const url = signalUrl();
+  const token = tradingToken();
+  if (!url || !token) throw new LucyReplayActionError(503, "signal_relay_not_configured");
+  try {
+    if (new URL(url).protocol !== "https:") throw new Error("https_required");
+  } catch {
+    throw new LucyReplayActionError(503, "signal_relay_url_invalid");
+  }
+  if (delivering) throw new LucyReplayActionError(409, "trading_relay_busy");
+  delivering = true;
+  try {
+    const { rows } = await pool.query<SignalRow & {
+      live: boolean;
+      status: string;
+      close_reason: string | null;
+      opened_id: number;
+      opened_at: Date;
+      opened_detail: Record<string, unknown>;
+    }>(
+      `SELECT s.id, s.pattern_key, s.direction, s.profile, s.leverage, s.entry_price, s.initial_stop_price, s.targets,
+              s.detected_at, s.expires_at, s.live, s.status, s.close_reason,
+              e.id AS opened_id, e.created_at AS opened_at, e.detail AS opened_detail
+         FROM btc_signals s
+         JOIN btc_signal_events e ON e.signal_id = s.id AND e.kind = 'opened'
+        WHERE s.id = 13 AND s.live = true AND s.status = 'closed'
+          AND s.close_reason = 'breakeven' AND s.pattern_key = 'neon_bounce_1d_long'
+        LIMIT 1`,
+    );
+    const signal = rows[0];
+    if (!signal) throw new LucyReplayActionError(409, "signal_13_not_eligible");
+
+    const attemptedAt = new Date().toISOString();
+    const replaySourceId = `btc-signal-13-replay-${randomUUID()}`;
+    const opened: EventRow = {
+      id: signal.opened_id,
+      kind: "opened",
+      price: signal.entry_price,
+      detail: signal.opened_detail ?? {},
+      created_at: signal.opened_at,
+    };
+    const originalMessage = messagesOf(signal, [opened]).find((message) => message.kind === "signal");
+    if (!originalMessage) throw new LucyReplayActionError(409, "signal_13_open_event_missing");
+    const payload = {
+      ...originalMessage.payload,
+      sourceSignalId: replaySourceId,
+      signalAt: attemptedAt,
+      releasedAt: attemptedAt,
+    };
+
+    const pending: LucySignalReplayResult = {
+      sourceSignalId: replaySourceId,
+      attemptedAt,
+      deliveryState: "sending",
+      httpStatus: null,
+      contentType: null,
+      responseKind: "empty",
+      acceptedByHttp: false,
+      storedConfirmed: false,
+    };
+    const reservation = await pool.query(
+      `UPDATE btc_signal_events
+          SET detail = coalesce(detail, '{}'::jsonb) || jsonb_build_object('lucyReplay', $2::jsonb)
+        WHERE id = $1 AND NOT (coalesce(detail, '{}'::jsonb) ? 'lucyReplay')
+        RETURNING id`,
+      [signal.opened_id, JSON.stringify(pending)],
+    );
+    if (!reservation.rowCount) throw new LucyReplayActionError(409, "replay_already_attempted");
+
+    let result: LucySignalReplayResult;
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-trading-token": token },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const text = await response.text();
+      const contentType = response.headers.get("content-type");
+      const checked = inspectReplayResponse(response.status, contentType, text, replaySourceId);
+      result = {
+        sourceSignalId: replaySourceId,
+        attemptedAt,
+        deliveryState: checked.storedConfirmed
+          ? "stored_confirmed"
+          : checked.acceptedByHttp
+            ? "http_unconfirmed"
+            : "rejected",
+        httpStatus: response.status,
+        contentType,
+        responseKind: checked.responseKind,
+        acceptedByHttp: checked.acceptedByHttp,
+        storedConfirmed: checked.storedConfirmed,
+      };
+    } catch {
+      // A timeout can happen after the receiver stored the signal; never retry this one-off automatically.
+      result = { ...pending, deliveryState: "unknown", responseKind: "network_error" };
+    }
+
+    try {
+      await pool.query(
+        `UPDATE btc_signal_events
+            SET detail = jsonb_set(coalesce(detail, '{}'::jsonb), '{lucyReplay}', $2::jsonb, true)
+          WHERE id = $1`,
+        [signal.opened_id, JSON.stringify(result)],
+      );
+    } catch {
+      logger.error({ signalId: 13, responseKind: result.responseKind }, "btc: Lucy replay result could not be saved");
+    }
+    logger.info({
+      signalId: 13,
+      sourceSignalId: replaySourceId,
+      httpStatus: result.httpStatus,
+      responseKind: result.responseKind,
+      storedConfirmed: result.storedConfirmed,
+    }, "btc: one-off Lucy replay finished");
+    return result;
+  } finally {
+    delivering = false;
+  }
+}
+
 export async function deliverDue(now = Date.now()): Promise<void> {
   if (delivering || !relayEnabled()) return;
   delivering = true;

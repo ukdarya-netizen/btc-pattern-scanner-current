@@ -31,10 +31,14 @@ test("every report lists each closed trade with its pattern and time in position
   assert.match(d, /💰 Итог: \+3\.50% · сделок 4 · винрейт 67%/);
   assert.match(d, /Лонги: 3 · \+2\.50% \| Шорты: 1 · \+1\.00%/);
   assert.match(d, /без плеча и комиссий/);
+  assert.doesNotMatch(d, /По паттернам:/);
   assert.doesNotMatch(d, /марж|<[a-z]/i);
   const w = formatReport(latestSchedule("weekly", at("2026-11-12T10:00:00Z")), rows, label);
   assert.match(w, /  • лонг \+4\.00% \| пик \+5\.00% \| в позиции 5ч 0м \| Пробой рейнджа 4H/);
   assert.match(w, /  • шорт \+1\.00% .*\| Пробой рейнджа 4H/);
+  assert.doesNotMatch(w, /По паттернам:/);
+  const m = formatReport(latestSchedule("monthly", at("2026-11-12T10:00:00Z")), rows, label);
+  assert.doesNotMatch(m, /По паттернам:/);
   assert.doesNotMatch(w, /🏆/);
   const empty = formatReport(latestSchedule("daily", at("2026-11-12T18:30:00Z")), [], label);
   assert.match(empty, /Закрытых сделок за день нет/);

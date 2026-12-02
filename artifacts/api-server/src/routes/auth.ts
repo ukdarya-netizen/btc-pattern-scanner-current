@@ -12,6 +12,7 @@ import {
 import {
   BLOCKED_TEXT, DEACTIVATED_TEXT, PASSWORD_CHANGED_TEXT, getBotUsername, notifyOwnerRegistration, sendQuiet, subscriptionRenewedText, subscriptionStartedText,
 } from "../telegram/bot";
+import { loginBruteForceGuard, securityKindForAccessCode } from "../lib/securityMonitor";
 
 const router: IRouter = Router();
 
@@ -97,7 +98,7 @@ router.post("/auth/register", async (req, res) => {
   }
 });
 
-router.post("/auth/login", async (req, res) => {
+router.post("/auth/login", loginBruteForceGuard, async (req, res) => {
   try {
     if (limited(`login:${req.ip ?? "?"}`, 30, 15 * 60_000)) { res.status(429).json({ error: "Слишком много попыток. Попробуйте через 15 минут." }); return; }
     const email = str(req.body?.email).toLowerCase().trim();
@@ -106,7 +107,11 @@ router.post("/auth/login", async (req, res) => {
     const user = await userByEmail(email);
     if (!user || !(await verifyPassword(password, user.password_hash))) { res.status(401).json({ error: "Неверный email или пароль" }); return; }
     const denied = accessError(accessStatus(user));
-    if (denied) { res.status(denied.status).json({ error: denied.error, code: denied.code }); return; }
+    if (denied) {
+      res.locals.securityKind = securityKindForAccessCode(denied.code);
+      res.status(denied.status).json({ error: denied.error, code: denied.code });
+      return;
+    }
     await pool.query("UPDATE btc_users SET last_login_at = now() WHERE id = $1", [user.id]);
     const role = isOwnerEmail(user.email) ? "owner" : "user";
     res.json({ ok: true, token: signToken(user), name: user.name, email: user.email, role });

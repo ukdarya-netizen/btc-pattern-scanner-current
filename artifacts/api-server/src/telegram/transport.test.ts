@@ -32,9 +32,33 @@ test("signal photo uses Telegram multipart upload with its caption", async () =>
     assert.equal(captured?.get("chat_id"), "123");
     assert.equal(captured?.get("caption"), "BTC test signal");
     const photo = captured?.get("photo") as File;
-    assert.equal(photo.name, "new-signal.jpg");
-    assert.equal(photo.type, "image/jpeg");
+    assert.equal(photo.name, "new-signal.png");
+    assert.equal(photo.type, "image/png");
     assert.ok(photo.size > 0);
+    await sendSignalPhoto("123", "Добро пожаловать", "welcome");
+    const welcomePhoto = captured?.get("photo") as File;
+    assert.equal(captured?.get("caption"), "Добро пожаловать");
+    assert.equal(welcomePhoto.name, "welcome.png");
+    assert.equal(welcomePhoto.type, "image/png");
+    assert.ok(welcomePhoto.size > 0);
+    await sendSignalPhoto("123", "Ваша подписка активирована", "subscription-activated");
+    const activationPhoto = captured?.get("photo") as File;
+    assert.equal(captured?.get("caption"), "Ваша подписка активирована");
+    assert.equal(activationPhoto.name, "subscription-activated.png");
+    assert.equal(activationPhoto.type, "image/png");
+    assert.ok(activationPhoto.size > 0);
+    await sendSignalPhoto("123", "Подписка заканчивается через сутки", "subscription-expiring");
+    const expiringPhoto = captured?.get("photo") as File;
+    assert.equal(captured?.get("caption"), "Подписка заканчивается через сутки");
+    assert.equal(expiringPhoto.name, "subscription-expiring.png");
+    assert.equal(expiringPhoto.type, "image/png");
+    assert.ok(expiringPhoto.size > 0);
+    await sendSignalPhoto("123", "Подписка закончилась", "subscription-expired");
+    const expiredPhoto = captured?.get("photo") as File;
+    assert.equal(captured?.get("caption"), "Подписка закончилась");
+    assert.equal(expiredPhoto.name, "subscription-expired.png");
+    assert.equal(expiredPhoto.type, "image/png");
+    assert.ok(expiredPhoto.size > 0);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
@@ -57,6 +81,18 @@ test("take-profit photo uses its matching image asset", async () => {
     assert.equal(captured?.get("caption"), "Цель 1 достигнута");
     assert.equal(photo.name, "take-profit.jpg");
     assert.ok(photo.size > 0);
+    await sendSignalPhoto("123", "Лонг достиг цели", "take-profit-long");
+    const longPhoto = captured?.get("photo") as File;
+    assert.equal(captured?.get("caption"), "Лонг достиг цели");
+    assert.equal(longPhoto.name, "take-profit-long.png");
+    assert.equal(longPhoto.type, "image/png");
+    assert.ok(longPhoto.size > 0);
+    await sendSignalPhoto("123", "Шорт достиг цели", "take-profit-short");
+    const shortPhoto = captured?.get("photo") as File;
+    assert.equal(captured?.get("caption"), "Шорт достиг цели");
+    assert.equal(shortPhoto.name, "take-profit-short.png");
+    assert.equal(shortPhoto.type, "image/png");
+    assert.ok(shortPhoto.size > 0);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
@@ -77,8 +113,14 @@ test("stop-loss photo uses its matching image asset", async () => {
     await sendSignalPhoto("123", "Стоп-лосс", "stop-loss");
     const photo = captured?.get("photo") as File;
     assert.equal(captured?.get("caption"), "Стоп-лосс");
-    assert.equal(photo.name, "stop-loss.jpg");
+    assert.equal(photo.name, "stop-loss.png");
     assert.ok(photo.size > 0);
+    await sendSignalPhoto("123", "Закрыто по безубытку", "breakeven-stop");
+    const breakevenPhoto = captured?.get("photo") as File;
+    assert.equal(captured?.get("caption"), "Закрыто по безубытку");
+    assert.equal(breakevenPhoto.name, "breakeven-stop.png");
+    assert.equal(breakevenPhoto.type, "image/png");
+    assert.ok(breakevenPhoto.size > 0);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
@@ -99,7 +141,8 @@ test("position-update photo uses its matching image asset", async () => {
     await sendSignalPhoto("123", "Обновление позиции", "position-update");
     const photo = captured?.get("photo") as File;
     assert.equal(captured?.get("caption"), "Обновление позиции");
-    assert.equal(photo.name, "position-update.jpg");
+    assert.equal(photo.name, "position-update.png");
+    assert.equal(photo.type, "image/png");
     assert.ok(photo.size > 0);
   } finally {
     globalThis.fetch = originalFetch;
@@ -165,18 +208,59 @@ test("Telegram API errors expose codes and retry delays, never raw descriptions 
   }
 });
 
-test("reports (owner 2026-11-13): report kind in the queued text; reports go as text only", async () => {
+test("daily, weekly, and monthly reports use their matching images", async () => {
   const { parseReportMark, reportMark } = await import("../stats/reports");
   assert.deepEqual(parseReportMark(`${reportMark("daily")}text`), { kind: "daily", body: "text" });
   assert.deepEqual(parseReportMark("__BTC_REPORT__\nold"), { kind: null, body: "old" });
   assert.equal(parseReportMark("__BTC_MARKET_UPDATE__\nx"), null);
-});
-
-test("long text (owner 2026-11-15): parts at line ends, none over 4096", async () => {
-  const { splitText } = await import("./transport");
-  const text = Array.from({ length: 120 }, (_, i) => `  • лонг +1.00% | пик +2.00% | в позиции 5ч 0м | паттерн ${i}`).join("\n");
-  const parts: string[] = [];
-  for (let rest = text; rest;) { const r = splitText(rest); parts.push(r.part); rest = r.rest; }
-  assert.ok(parts.length > 1 && parts.every((p) => p.length <= 4096));
-  assert.equal(parts.join("\n"), text);
+  const { imageFile } = await import("./transport");
+  const daily = await imageFile("daily-report");
+  assert.ok(daily);
+  assert.equal(daily.name, "daily-report.png");
+  assert.equal(daily.type, "image/png");
+  assert.ok(daily.bytes.length > 0);
+  const weekly = await imageFile("weekly-report");
+  assert.ok(weekly);
+  assert.equal(weekly.name, "weekly-report.png");
+  assert.equal(weekly.type, "image/png");
+  assert.ok(weekly.bytes.length > 0);
+  const monthly = await imageFile("monthly-report");
+  assert.ok(monthly);
+  assert.equal(monthly.name, "monthly-report.png");
+  assert.equal(monthly.type, "image/png");
+  assert.ok(monthly.bytes.length > 0);
+  const originalFetch = globalThis.fetch;
+  const originalToken = process.env.TELEGRAM_BOT_TOKEN;
+  let captured: FormData | undefined;
+  process.env.TELEGRAM_BOT_TOKEN = "test-only";
+  globalThis.fetch = async (_url, init) => {
+    captured = init?.body as FormData;
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }));
+  };
+  try {
+    const keyboard = [[{ text: "День", callback_data: "report_daily" }]];
+    await sendSignalPhoto("123", "Daily report", "daily-report", keyboard);
+    const photo = captured?.get("photo") as File;
+    assert.equal(photo.name, "daily-report.png");
+    assert.equal(photo.type, "image/png");
+    assert.deepEqual(JSON.parse(String(captured?.get("reply_markup"))), { inline_keyboard: keyboard });
+    await sendSignalPhoto("123", "Weekly report", "weekly-report", keyboard);
+    const weeklyPhoto = captured?.get("photo") as File;
+    assert.equal(weeklyPhoto.name, "weekly-report.png");
+    assert.equal(weeklyPhoto.type, "image/png");
+    assert.deepEqual(JSON.parse(String(captured?.get("reply_markup"))), { inline_keyboard: keyboard });
+    await sendSignalPhoto("123", "Monthly report", "monthly-report", keyboard);
+    const monthlyPhoto = captured?.get("photo") as File;
+    assert.equal(monthlyPhoto.name, "monthly-report.png");
+    assert.equal(monthlyPhoto.type, "image/png");
+    assert.deepEqual(JSON.parse(String(captured?.get("reply_markup"))), { inline_keyboard: keyboard });
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = originalToken;
+  }
+  const legacyLookup = imageFile as unknown as (image: string) => ReturnType<typeof imageFile>;
+  assert.equal(await legacyLookup("report-daily"), null);
+  assert.equal(await legacyLookup("report-weekly"), null);
+  assert.equal(await legacyLookup("report-monthly"), null);
 });

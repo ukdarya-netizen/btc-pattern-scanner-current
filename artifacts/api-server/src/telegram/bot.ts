@@ -12,7 +12,7 @@ import { PATTERNS } from "../engine/patterns";
 import { onDemandReport } from "../stats/reports";
 import type { ReportKind } from "../stats/reportFormat";
 import { accessStatus, isOwnerChat, isOwnerEmail, ownerChatId, userByChatId, userById, type UserRow } from "../lib/users";
-import { SIGNAL_CHANNEL, answerCallback, editMessage, sendMessageKb, splitText, telegramCall, type InlineKeyboard, type TelegramUpdate } from "./transport";
+import { SIGNAL_CHANNEL, answerCallback, editMessage, imageFile, sendMessageKb, sendSignalPhoto, splitSignalCaption, splitText, telegramCall, type InlineKeyboard, type TelegramUpdate } from "./transport";
 
 const TZ = "Asia/Dubai";
 const CHANNEL_URL = `https://t.me/${SIGNAL_CHANNEL.replace(/^@/, "")}`;
@@ -161,6 +161,15 @@ export const welcomeKeyboard = (): InlineKeyboard => [
   [{ text: "📢 Канал сигналов", url: CHANNEL_URL }],
   ...subscriptionKeyboard(),
 ];
+async function sendWelcome(chatId: string, text: string): Promise<void> {
+  if (!await imageFile("welcome")) {
+    await sendMessageKb(chatId, text, welcomeKeyboard());
+    return;
+  }
+  const { caption, remainder } = splitSignalCaption(text);
+  await sendSignalPhoto(chatId, caption, "welcome", remainder ? undefined : welcomeKeyboard());
+  if (remainder) await sendMessageKb(chatId, remainder, welcomeKeyboard());
+}
 
 // ---------------- reports (live signals only; the same text as the scheduled reports) ----------------
 type Kind = ReportKind;
@@ -170,6 +179,12 @@ export const reportText = (kind: Kind, now = Date.now()) => onDemandReport(kind,
 /** A month report can pass Telegram's 4096 limit (owner 2026-11-15): parts cut at line ends, buttons under the last. */
 async function sendReport(chatId: string, kind: Kind): Promise<void> {
   let rest = await reportText(kind);
+  const reportImage = kind === "daily" ? "daily-report" : kind === "weekly" ? "weekly-report" : "monthly-report";
+  if (reportImage && await imageFile(reportImage)) {
+    const { caption, remainder } = splitSignalCaption(rest);
+    rest = remainder;
+    await sendSignalPhoto(chatId, caption, reportImage, rest ? undefined : reportKeyboard());
+  }
   while (rest) {
     const { part, rest: next } = splitText(rest);
     rest = next;
@@ -198,6 +213,20 @@ export async function notifyOwnerRegistration(
 export function sendQuiet(chatId: string | null, text: string, keyboard?: InlineKeyboard): void {
   if (!chatId) return;
   void sendMessageKb(chatId, text, keyboard).catch((err) => logger.warn({ err }, "btc: bot message not delivered"));
+}
+
+function sendSubscriptionStartedQuiet(chatId: string | null, until: Date | null): void {
+  if (!chatId) return;
+  void (async () => {
+    const text = subscriptionStartedText(until);
+    if (!await imageFile("subscription-activated")) {
+      await sendMessageKb(chatId, text);
+      return;
+    }
+    const { caption, remainder } = splitSignalCaption(text);
+    await sendSignalPhoto(chatId, caption, "subscription-activated");
+    if (remainder) await sendMessageKb(chatId, remainder);
+  })().catch((err) => logger.warn({ err }, "btc: subscription activation message not delivered"));
 }
 
 let botUsername: string | null = null;
@@ -246,7 +275,8 @@ async function handleCallback(cq: NonNullable<TelegramUpdate["callback_query"]>)
         [id, until, wasActive],
       );
       await editMessage(chatId, msg.message_id, `✅ ${before.name} одобрен(а)\n📧 ${before.email}\n📅 до ${ownerDate(until)}`);
-      sendQuiet(before.chat_id, wasActive ? subscriptionRenewedText(until) : subscriptionStartedText(until));
+      if (wasActive) sendQuiet(before.chat_id, subscriptionRenewedText(until));
+      else sendSubscriptionStartedQuiet(before.chat_id, until);
     } else {
       await pool.query("UPDATE btc_users SET status = 'blocked', approved_at = NULL WHERE id = $1", [id]);
       await editMessage(chatId, msg.message_id, `❌ ${before.name} заблокирован(а)\n📧 ${before.email}`);
@@ -296,7 +326,7 @@ async function handleMessage(m: NonNullable<TelegramUpdate["message"]>, admin: (
       } else if (user?.bot_blocked_at) {
         await pool.query("UPDATE btc_users SET bot_blocked_at = NULL WHERE id = $1", [user.id]);
       }
-      await sendMessageKb(chatId, welcomeText() + extra, welcomeKeyboard());
+      await sendWelcome(chatId, welcomeText() + extra);
       return;
     }
     case "/subscription":

@@ -5,7 +5,7 @@
  * out late, within 24 h; each period is claimed once (btc_reports).
  * Layout as Nihilist / CAB: result by outcome (profit / stop / break-even / holding time), every closed trade with
  * how long it was in the position (daily) or the shortest – longest time (weekly / monthly), total, win rate as CAB
- * ((profit + break-even) / (profit + break-even + stop)), longs / shorts, patterns, the 3 best (weekly / monthly).
+ * ((profit + break-even) / (profit + break-even + stop)), longs / shorts, the 3 best (weekly / monthly).
  * Closed trades only — open positions are never listed. The result is the clean price move: no leverage, no fees.
  * Plain text (no HTML).
  */
@@ -103,10 +103,6 @@ export function formatReport(s: Schedule, rows: ReportRow[], label: (key: string
   lines.push("", `💰 Итог: ${pct(sum(rows))} · сделок ${rows.length} · винрейт ${denom ? `${Math.round((wins / denom) * 100)}%` : "—"}`);
   const sides = (["long", "short"] as const).map((d) => { const xs = rows.filter((r) => r.direction === d); return xs.length ? `${d === "long" ? "Лонги" : "Шорты"}: ${xs.length} · ${pct(sum(xs))}` : null; }).filter(Boolean);
   if (sides.length) lines.push(sides.join(" | "));
-  const by = new Map<string, ReportRow[]>();
-  for (const r of rows) by.set(r.patternKey, [...(by.get(r.patternKey) ?? []), r]);
-  lines.push("", "По паттернам:");
-  for (const [k, xs] of [...by].sort((a, b) => sum(b[1]) - sum(a[1]))) lines.push(`• ${label(k)}: ${xs.length} · ${pct(sum(xs))}`);
   lines.push("", "Результат — чистое движение цены: без плеча и комиссий.");
   return lines.join("\n");
 }
