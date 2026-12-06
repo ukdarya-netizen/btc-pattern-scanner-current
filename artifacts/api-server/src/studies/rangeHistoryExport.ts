@@ -31,14 +31,14 @@ function save(name: string, rows: Array<Record<string, unknown>>, timeOf: (r: Re
   console.log(name, rows.length);
 }
 
-/** BingX klines forward from START in pages of 1440 bars; raw rows de-duplicated by time; still-forming bar dropped. */
+/** BingX klines forward from START in pages of 1000 bars (the API returns at most 1000 — 1440 left gaps); raw rows de-duplicated by time; still-forming bar dropped. */
 async function bingx(interval: Interval) {
   const step = INTERVAL_MS[interval];
   const byTime = new Map<number, Record<string, unknown>>();
   let calls = 0;
-  for (let from = START; from < NOW; from += 1440 * step) {
+  for (let from = START; from < NOW; from += 1000 * step) {
     const url = new URL("https://open-api.bingx.com/openApi/swap/v3/quote/klines");
-    for (const [k, v] of Object.entries({ symbol: BTC_SYMBOL, interval, startTime: from, endTime: Math.min(from + 1440 * step - 1, NOW), limit: 1440, timestamp: Date.now() })) url.searchParams.set(k, String(v));
+    for (const [k, v] of Object.entries({ symbol: BTC_SYMBOL, interval, startTime: from, endTime: Math.min(from + 1000 * step - 1, NOW), limit: 1000, timestamp: Date.now() })) url.searchParams.set(k, String(v));
     let data: unknown = null;
     for (let attempt = 0; attempt < 3 && data === null; attempt++) {
       try {
@@ -91,8 +91,9 @@ async function coinglass(name: string, path: string, params: Record<string, stri
 }
 
 async function main() {
+  const bingxOnly = process.argv[3] === "bingx";
   for (const iv of ["1d", "4h", "1h"] as const) await bingx(iv);
-  for (const iv of ["1d", "4h", "1h"] as const) {
+  for (const iv of bingxOnly ? [] : (["1d", "4h", "1h"] as const)) {
     await coinglass(`cg_fut_taker_${iv}`, "/api/futures/aggregated-taker-buy-sell-volume/history", { exchange_list: FUTURES_EXCHANGES }, iv);
     await coinglass(`cg_spot_taker_${iv}`, "/api/spot/aggregated-taker-buy-sell-volume/history", { exchange_list: SPOT_EXCHANGES }, iv);
     await coinglass(`cg_oi_${iv}`, "/api/futures/open-interest/aggregated-history", {}, iv);
