@@ -2,7 +2,7 @@
  * BTC trade types (owner, 2026-10-25): only the 4h and 1d timeframes, signals
  * from the Auto Range Detector (breakout / deviation) with volume and flow
  * confirmation. Stop and targets come from the range itself; the defaults
- * below are only a fallback and the liquidation guard always applies.
+ * below are only a fallback. Owner 2026-12-08: no liquidation guard — a far stop never blocks a signal.
  */
 export type ProfileKey = "h4" | "d1";
 export type Direction = "long" | "short";

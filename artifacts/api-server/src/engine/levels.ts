@@ -1,10 +1,10 @@
-import { maxStopPct } from "../lib/tradeMath";
 import type { PatternResult } from "./patterns";
 
 /**
  * Converts structure levels to the live entry. Returns a refusal reason when
- * the entry is already beyond the stop or at/after the first target, or when
- * the stop is farther than the liquidation guard allows.
+ * the entry is already beyond the stop or at/after the first target.
+ * Owner 2026-12-08: a far stop never blocks a signal, for any pattern (the liquidation guard is gone — the stop will
+ * be placed by her own rule later). `leverage` is kept in the signature for the callers.
  */
 export function levelsAtEntry(
   entry: number, direction: "long" | "short", leverage: number,
@@ -18,6 +18,6 @@ export function levelsAtEntry(
   const total = targets.reduce((sum, t) => sum + t.fraction, 0);
   if (Math.abs(total - 1) > 1e-9) return { refused: "target_fractions_invalid" };
   const stopPct = Math.abs(entry - levels.stop) / entry * 100;
-  if (stopPct >= maxStopPct(leverage)) return { refused: "liquidation_guard" };
+  void leverage;
   return { stopPrice: levels.stop, stopPct, targets: targets.map((t) => ({ ...t, hitAt: null })) };
 }

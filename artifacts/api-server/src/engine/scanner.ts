@@ -4,7 +4,6 @@ import { PROFILES, type ProfileKey, type TargetSpec } from "../config/profiles";
 import { logger } from "../lib/logger";
 import {
   liquidationPrice,
-  maxStopPct,
   stopPriceFor,
   targetPricesFor,
 } from "../lib/tradeMath";
@@ -101,9 +100,10 @@ async function openSignal(pattern: Pattern, snapshot: Snapshot, candleCloseAt: n
     targets = resolved.targets;
   } else {
     const stopPct = result.stopPct ?? profile.defaultStopPct;
-    if (!(entry > 0) || !(stopPct > 0) || stopPct >= maxStopPct(profile.leverage)) {
-      logger.warn({ pattern: pattern.key, stopPct }, "scanner: stop violates liquidation guard — not opened");
-      return "liquidation_guard";
+    // Owner 2026-12-08: a far stop never blocks a signal (no liquidation guard) — only an invalid entry / stop does.
+    if (!(entry > 0) || !(stopPct > 0)) {
+      logger.warn({ pattern: pattern.key, stopPct }, "scanner: entry or stop invalid — not opened");
+      return "stop_invalid";
     }
     stopPrice = stopPriceFor(entry, stopPct, pattern.direction);
     targets = targetPricesFor(entry, (result.targets as TargetSpec[] | undefined) ?? profile.defaultTargets, pattern.direction);
