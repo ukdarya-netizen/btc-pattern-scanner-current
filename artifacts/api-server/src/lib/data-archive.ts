@@ -69,7 +69,7 @@ const MAX_ROWS_PER_TABLE_DAY = 2_000_000;
 const EXCLUDE = [
   "user", "subscri", "telegram", "session", "auth", "token", "secret", "password", "payment", "invite", "login",
   "admin", "chat", "api_key", "apikey", "deliver", "outbox", "queue", "cache", "arm_request_trace", "settings",
-  "markers", "migration", "drizzle", "_state", "lease",
+  "markers", "migration", "drizzle", "backup", "lease", "_state",
 ];
 
 /** Time column preference (first present wins). */
@@ -109,10 +109,19 @@ async function listTables(): Promise<{ table: string; timeCol: Col | null; hasId
         (name.endsWith("_ms") || name === "ts" || name === "time" || name === "candle_time" || name === "open_time");
       if (isTs || isMs) { timeCol = c; break; }
     }
+    // Owner 2026-12-08: otherwise the first *_at timestamp column, then any timestamp column.
+    if (!timeCol) timeCol = cols.find((c) => c.type.startsWith("timestamp") && c.column.endsWith("_at")) ?? cols.find((c) => c.type.startsWith("timestamp")) ?? null;
     const closedAt = cols.some((c) => c.column === "closed_at" && c.type.startsWith("timestamp"));
-    out.push({ table, timeCol, hasId: cols.some((c) => c.column === "id"), closedAt });
+    out.push({ table, timeCol, hasId: cols.some((c) => c.column === "id" && ["integer", "bigint", "smallint"].includes(c.type)), closedAt });
   }
   return out;
+}
+
+function timeExpr(c: Col): string {
+  const isTs = c.type.startsWith("timestamp") || c.type === "date";
+  return isTs
+    ? `"${c.column}"`
+    : `to_timestamp(CASE WHEN "${c.column}" > 100000000000 THEN "${c.column}" / 1000.0 ELSE "${c.column}" END)`;
 }
 
 function timeWhere(c: Col, from: number, to: number): { sql: string; params: unknown[] } {
@@ -130,38 +139,62 @@ async function exportTable(
   table: string,
   where: string,
   params: unknown[],
-  orderBy: string,
   dir: string,
+  opts: { hasId: boolean; narrowExpr: string | null; from: number; to: number; orderCol: string | null },
 ): Promise<{ parts: FilePart[]; rows: number; sql: string; skipped?: string }> {
-  const sql = `SELECT * FROM "${table}" WHERE ${where} ORDER BY ${orderBy}`;
-  const count = Number(
-    (await pool.query<{ n: string }>(`SELECT count(*)::bigint AS n FROM "${table}" WHERE ${where}`, params)).rows[0]?.n ?? 0,
-  );
-  if (count === 0) return { parts: [], rows: 0, sql };
-  if (count > MAX_ROWS_PER_TABLE_DAY) return { parts: [], rows: count, sql, skipped: `too_many_rows:${count}` };
+  // Owner 2026-12-08 (pattern_decision_snapshots timed out): no count(*) over the whole table. Tables with an id are
+  // narrowed to the day's id range by a binary search on the primary key (time grows with id in log tables; ±1 h
+  // margin, the time filter still applies), then read in id order with keyset pages.
+  let idWhere = "";
+  if (opts.hasId && opts.narrowExpr) {
+    const mm = (await pool.query<{ lo: string | null; hi: string | null }>(`SELECT min(id)::text AS lo, max(id)::text AS hi FROM "${table}"`)).rows[0];
+    if (!mm?.lo || !mm?.hi) return { parts: [], rows: 0, sql: `SELECT * FROM "${table}" WHERE ${where}` };
+    const firstAtOrAfter = async (ms: number): Promise<number> => {
+      let lo = Number(mm.lo), hi = Number(mm.hi) + 1;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        const r = (await pool.query<{ t: Date | null }>(
+          `SELECT ${opts.narrowExpr} AS t FROM "${table}" WHERE id >= $1 ORDER BY id LIMIT 1`, [mid],
+        )).rows[0];
+        if (!r || r.t == null || new Date(r.t).getTime() >= ms) hi = mid; else lo = mid + 1;
+      }
+      return lo;
+    };
+    const a = await firstAtOrAfter(opts.from - 3_600_000);
+    const b = await firstAtOrAfter(opts.to + 3_600_000);
+    idWhere = ` AND id >= ${a} AND id < ${b}`;
+  }
+  const sql = `SELECT * FROM "${table}" WHERE (${where})${idWhere}`;
   const parts: FilePart[] = [];
   let chunks: string[] = [];
   let rawBytes = 0;
   let partRows = 0;
+  let total = 0;
   const flush = () => {
     if (partRows === 0) return;
     const n = parts.length + 1;
-    parts.push({ path: `${dir}/${table}${n > 1 || rawBytes >= PART_RAW_BYTES ? `.part${n}` : ""}.jsonl.gz`, content: gzipSync(chunks.join("")), rows: partRows });
+    parts.push({ path: `${dir}/${table}.part${n}.jsonl.gz`, content: gzipSync(chunks.join("")), rows: partRows });
     chunks = []; rawBytes = 0; partRows = 0;
   };
-  for (let offset = 0; offset < count; offset += PAGE) {
-    const { rows } = await pool.query(`${sql} LIMIT ${PAGE} OFFSET ${offset}`, params);
+  let lastId: string | null = null;
+  for (let offset = 0; ; offset += PAGE) {
+    const pageSql: string = opts.hasId
+      ? `${sql}${lastId != null ? ` AND id > ${lastId}` : ""} ORDER BY id LIMIT ${PAGE}`
+      : `${sql} ORDER BY ${opts.orderCol ? `"${opts.orderCol}"` : "1"} LIMIT ${PAGE} OFFSET ${offset}`;
+    const rows = (await pool.query(pageSql, params)).rows as Record<string, unknown>[];
     for (const r of rows) {
       const line = JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v)) + "\n";
-      chunks.push(line); rawBytes += line.length; partRows++;
+      chunks.push(line); rawBytes += line.length; partRows++; total++;
       if (rawBytes >= PART_RAW_BYTES) flush();
     }
+    if (rows.length) lastId = String(rows[rows.length - 1]!.id);
     if (rows.length < PAGE) break;
+    if (total > MAX_ROWS_PER_TABLE_DAY) return { parts: [], rows: total, sql, skipped: `too_many_rows:>${MAX_ROWS_PER_TABLE_DAY}` };
   }
   flush();
   // A single part keeps the plain name.
   if (parts.length === 1) parts[0]!.path = `${dir}/${table}.jsonl.gz`;
-  return { parts, rows: count, sql };
+  return { parts, rows: total, sql };
 }
 
 async function gh(path: string, init: RequestInit = {}): Promise<any> {
@@ -248,8 +281,14 @@ async function exportDay(dayStart: number): Promise<{ commit: string; files: num
         where = `(${w.sql}) OR ("closed_at" >= $1 AND "closed_at" < $2)`;
         timeColumn = `${t.timeCol.column}|closed_at`;
       }
-      const order = t.hasId ? `"id"` : t.timeCol ? `"${t.timeCol.column}"` : "1";
-      const r = await exportTable(t.table, where, params, order, dir);
+      const r = await exportTable(t.table, where, params, dir, {
+        hasId: t.hasId,
+        // Signals (closed_at) are read whole — an old signal can close today.
+        narrowExpr: t.closedAt ? null : timeExpr(t.timeCol),
+        from,
+        to,
+        orderCol: t.timeCol.column,
+      });
       tables[t.table] = { rows: r.rows, timeColumn, sql: r.sql, files: r.parts.map((p) => p.path.split("/").pop()), ...(r.skipped ? { skipped: r.skipped } : {}) };
       files.push(...r.parts);
       total += r.skipped ? 0 : r.rows;
