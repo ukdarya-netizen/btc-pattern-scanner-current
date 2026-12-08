@@ -64,7 +64,8 @@ test("levels are re-checked at the live entry", () => {
   assert.ok(!("refused" in ok) && Math.abs(ok.stopPct - 1) < 1e-9);
   assert.deepEqual(levelsAtEntry(103.5, "long", 20, levels), { refused: "entry_past_first_target" });
   assert.deepEqual(levelsAtEntry(98, "long", 20, levels), { refused: "entry_beyond_stop" });
-  assert.deepEqual(levelsAtEntry(100, "long", 20, { ...levels, stop: 95 }), { refused: "liquidation_guard" },
+  // Owner 2026-12-08: a far stop no longer blocks (no liquidation guard).
+  assert.ok(!("refused" in levelsAtEntry(100, "long", 20, { ...levels, stop: 95 })),
     "x20: 5% stop is beyond 80% of the ~4.6% liquidation distance");
   const short = levelsAtEntry(100, "short", 10, { stop: 104, targets: [{ price: 97, fraction: 0.5 }, { price: 94, fraction: 0.5 }] });
   assert.ok(!("refused" in short));

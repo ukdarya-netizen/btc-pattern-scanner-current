@@ -6,7 +6,7 @@
  * structure timeframe, then BTC_STOP_EXTRA_PCT further (Nihilist's 3% is for altcoins; at x20 BTC allows at most
  * ~3.7% — scaled to BTC volatility). Targets 1.5R and 3R (50/50), break-even after the first (owner 2026-11-09);
  * the structure levels Nihilist computes are recorded, not traded. Order block 4h → x20 (h4), 1D → x10 (d1);
- * the liquidation guard applies. Nihilist's long entry filter (stop ≥ 7%, block ≥ 4% of price, ATR 1H ≥ 1.2%)
+ * no liquidation guard since 2026-12-08. Nihilist's long entry filter (stop ≥ 7%, block ≥ 4% of price, ATR 1H ≥ 1.2%)
  * is altcoin-sized and would stop every BTC signal: its values are recorded, not applied.
  * One move = one signal per side (Nihilist rule): when several combos fire on the same bar, the highest
  * priority opens (1d_1h, 1d_30m, 4h_1h, 4h_30m), the others are recorded as duplicates. Owner 2026-12-02: and

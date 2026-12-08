@@ -6,7 +6,7 @@
  * (BTC moves 3–5× less than an altcoin): the touch band, the sweep allowance and the stop buffer.
  *
  * Trading styles by timeframe (owner): 15m = скальп, 1h = интрадей, 4h = свинг. 4H zones → profile h4 (x20,
- * the liquidation guard caps the stop).
+ * no liquidation guard since 2026-12-08).
  *
  * ABNeon bounce — a support bounce by the trading rules, both sides (a short is the mirror at resistance):
  *   test: within the last W bars (15m: 8, 1h: 6, 4h: 2) the lowest low reached a zone — from 1 × ATR(4H) below its

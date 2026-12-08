@@ -832,5 +832,7 @@
  "Точка на свече — уровень, где прошёл самый большой объём. Справа — профиль объёма за видимые свечи.": "The dot on a candle is the level with the largest volume. On the right — the volume profile of the visible candles.",
  "В разбивке свечи: продажи слева, покупки справа. Большие продажи у минимума, а цена не идёт ниже — продажи поглощают.": "In a candle's breakdown: sells on the left, buys on the right. Big sells at the low while the price does not go lower — the sells are being absorbed.",
  "Данные собирает бот сам по сделкам Binance, Bybit, OKX, BingX и спота Binance с момента запуска сбора.": "The bot collects the data itself from the trades of Binance, Bybit, OKX, BingX and Binance spot since collection started.",
- "объём по уровням цены · дельта": "volume by price level · delta"
+ "объём по уровням цены · дельта": "volume by price level · delta",
+ "Каскад: час ликвидаций от 3× среднего и от $5 млн, цена от 1%; иссякание — 15m свеча ≤ 25% пика, час ≤ 50% (шорты ≤ 15% с 2.12); свеча реакции с хвостом от 0.4%; стоп − 0.15 ATR 1H.": "Cascade: an hour of liquidations from 3× the average and from $5M, price from 1%; drying up — a 15m candle ≤ 25% of the peak, the hour ≤ 50% (shorts ≤ 15% since 2.12); a reaction candle with a wick from 0.4%; stop − 0.15 ATR 1H.",
+ "Плечо: x20 — сигналы 4h-профиля (Smart Money с блоком 4h, каскад), x10 — 1D (рейндж, уровни, Smart Money с блоком 1D). Далёкий стоп сигнал не блокирует (с 8.12) — стоп будет ставиться по своему правилу.": "Leverage: x20 — 4h-profile signals (Smart Money with a 4h block, cascade), x10 — 1D (range, levels, Smart Money with a 1D block). A far stop does not block a signal (since 8.12) — the stop will be set by its own rule."
 }
