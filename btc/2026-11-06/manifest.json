@@ -1,0 +1,70 @@
+{
+  "bot": "btc",
+  "day": "2026-11-06",
+  "timezone": "Asia/Dubai (UTC+4)",
+  "windowUtc": [
+    "2026-11-05T20:00:00.000Z",
+    "2026-11-06T20:00:00.000Z"
+  ],
+  "exportedAt": "2026-12-08T06:32:03.420Z",
+  "tables": {
+    "btc_candles": {
+      "rows": 1536,
+      "timeColumn": "open_time",
+      "sql": "SELECT * FROM \"btc_candles\" WHERE (\"open_time\" >= $1 AND \"open_time\" < $2)",
+      "files": [
+        "btc_candles.jsonl.gz"
+      ]
+    },
+    "btc_decisions": {
+      "rows": 20,
+      "timeColumn": "cycle_at",
+      "sql": "SELECT * FROM \"btc_decisions\" WHERE (\"cycle_at\" >= $1 AND \"cycle_at\" < $2) AND id >= 321 AND id < 345",
+      "files": [
+        "btc_decisions.jsonl.gz"
+      ]
+    },
+    "btc_footprint": {
+      "rows": 0,
+      "timeColumn": "created_at",
+      "sql": "SELECT * FROM \"btc_footprint\" WHERE (\"created_at\" >= $1 AND \"created_at\" < $2)",
+      "files": []
+    },
+    "btc_market_snapshots": {
+      "rows": 229,
+      "timeColumn": "created_at",
+      "sql": "SELECT * FROM \"btc_market_snapshots\" WHERE (\"created_at\" >= $1 AND \"created_at\" < $2)",
+      "files": [
+        "btc_market_snapshots.jsonl.gz"
+      ]
+    },
+    "btc_reports": {
+      "rows": 0,
+      "timeColumn": "created_at",
+      "sql": "SELECT * FROM \"btc_reports\" WHERE (\"created_at\" >= $1 AND \"created_at\" < $2)",
+      "files": []
+    },
+    "btc_signal_events": {
+      "rows": 1,
+      "timeColumn": "created_at",
+      "sql": "SELECT * FROM \"btc_signal_events\" WHERE (\"created_at\" >= $1 AND \"created_at\" < $2) AND id >= 6 AND id < 7",
+      "files": [
+        "btc_signal_events.jsonl.gz"
+      ]
+    },
+    "btc_signals": {
+      "rows": 1,
+      "timeColumn": "detected_at|closed_at",
+      "sql": "SELECT * FROM \"btc_signals\" WHERE ((\"detected_at\" >= $1 AND \"detected_at\" < $2) OR (\"closed_at\" >= $1 AND \"closed_at\" < $2))",
+      "files": [
+        "btc_signals.jsonl.gz"
+      ]
+    },
+    "pattern_signals": {
+      "rows": 0,
+      "timeColumn": "fired_at|closed_at",
+      "sql": "SELECT * FROM \"pattern_signals\" WHERE ((\"fired_at\" >= $1 AND \"fired_at\" < $2) OR (\"closed_at\" >= $1 AND \"closed_at\" < $2))",
+      "files": []
+    }
+  }
+}
