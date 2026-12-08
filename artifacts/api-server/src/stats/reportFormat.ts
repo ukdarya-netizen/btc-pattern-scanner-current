@@ -1,6 +1,7 @@
 /**
  * Period reports (owner 2026-11-12: "всё полезное из CAB и Нигилиста"). Pure part: schedule and text, no DB.
- * Schedule as CAB / Nihilist (Dubai, UTC+4): daily 22:00 (trades closed since local midnight), weekly Sunday 10:00
+ * Schedule as CAB / Nihilist (Dubai, UTC+4): daily 22:00 (trades closed since the previous daily report, 22:00 → 22:00;
+ * owner 2026-12-08: was "since local midnight" — trades closed 22:00–24:00 fell into no report), weekly Sunday 10:00
  * (the last 7 days), monthly on the 1st at 11:00 (the previous calendar month). A report missed by a restart goes
  * out late, within 24 h; each period is claimed once (btc_reports).
  * Layout as Nihilist / CAB: result by outcome (profit / stop / break-even / holding time), every closed trade with
@@ -28,7 +29,7 @@ export function latestSchedule(kind: ReportKind, now: number): Schedule {
     let d = localDay;
     if (dayStart(d) + 22 * 3_600_000 > now) d -= 1;
     const at = dayStart(d) + 22 * 3_600_000;
-    return { kind, at, from: dayStart(d), to: at, key: `day:${dmy(dayStart(d))}`, title: `Итоги дня ${dmy(dayStart(d))}` };
+    return { kind, at, from: at - DAY, to: at, key: `day:${dmy(dayStart(d))}`, title: `Итоги дня ${dmy(dayStart(d))}` };
   }
   if (kind === "weekly") {
     let d = localDay - ((localDay + 4) % 7); // 1970-01-01 was a Thursday: (day + 4) % 7 === 0 is Sunday
@@ -45,10 +46,9 @@ export function latestSchedule(kind: ReportKind, now: number): Schedule {
   return { kind, at, from: monthStart(py, pm), to: monthStart(y, m), key: `month:${py}-${pad(pm + 1)}`, title: `Месячный отчёт: ${MONTHS[pm]} ${py}` };
 }
 
-/** On-demand (/daily, /weekly, /monthly): today since local midnight, the last 7 days, this calendar month. */
+/** On-demand (/daily, /weekly, /monthly): since the last daily report (22:00), the last 7 days, this calendar month. */
 export function onDemandSchedule(kind: ReportKind, now: number): Schedule {
-  const localDay = Math.floor((now + TZ_MS) / DAY);
-  if (kind === "daily") { const from = localDay * DAY - TZ_MS; return { kind, at: now, from, to: now, key: "", title: `Итоги дня ${dmy(from)} (на сейчас)` }; }
+  if (kind === "daily") { const from = latestSchedule("daily", now).at; return { kind, at: now, from, to: now, key: "", title: `Итоги с 22:00 ${dmy(from)} (на сейчас)` }; }
   if (kind === "weekly") return { kind, at: now, from: now - 7 * DAY, to: now, key: "", title: `Отчёт за 7 дней ${dmy(now - 7 * DAY)} – ${dmy(now)}` };
   const l = local(now);
   const from = Date.UTC(l.getUTCFullYear(), l.getUTCMonth(), 1) - TZ_MS;
@@ -58,7 +58,8 @@ export function onDemandSchedule(kind: ReportKind, now: number): Schedule {
 /** Delivery-queue id of a scheduled report: negative, unique per kind and period (never collides with events). */
 export function reportEventId(s: Schedule): number {
   const base = s.kind === "daily" ? 100_000_000 : s.kind === "weekly" ? 200_000_000 : 300_000_000;
-  return -(base + Math.floor((s.from + TZ_MS) / DAY));
+  // Daily keyed by its report day (`at`), so the id stays the same as before the 22:00 → 22:00 window.
+  return -(base + Math.floor(((s.kind === "daily" ? s.at : s.from) + TZ_MS) / DAY));
 }
 
 export type ReportRow = {
