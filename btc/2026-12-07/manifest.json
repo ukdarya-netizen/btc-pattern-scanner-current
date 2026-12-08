@@ -1,0 +1,74 @@
+{
+  "bot": "btc",
+  "day": "2026-12-07",
+  "timezone": "Asia/Dubai (UTC+4)",
+  "windowUtc": [
+    "2026-12-06T20:00:00.000Z",
+    "2026-12-07T20:00:00.000Z"
+  ],
+  "exportedAt": "2026-12-08T22:06:09.305Z",
+  "tables": {
+    "btc_candles": {
+      "rows": 1536,
+      "timeColumn": "open_time",
+      "sql": "SELECT * FROM \"btc_candles\" WHERE (\"open_time\" >= $1 AND \"open_time\" < $2)",
+      "files": [
+        "btc_candles.jsonl.gz"
+      ]
+    },
+    "btc_decisions": {
+      "rows": 482,
+      "timeColumn": "cycle_at",
+      "sql": "SELECT * FROM \"btc_decisions\" WHERE (\"cycle_at\" >= $1 AND \"cycle_at\" < $2) AND id >= 14391 AND id < 14913",
+      "files": [
+        "btc_decisions.jsonl.gz"
+      ]
+    },
+    "btc_footprint": {
+      "rows": 864,
+      "timeColumn": "created_at",
+      "sql": "SELECT * FROM \"btc_footprint\" WHERE (\"created_at\" >= $1 AND \"created_at\" < $2)",
+      "files": [
+        "btc_footprint.jsonl.gz"
+      ]
+    },
+    "btc_market_snapshots": {
+      "rows": 287,
+      "timeColumn": "created_at",
+      "sql": "SELECT * FROM \"btc_market_snapshots\" WHERE (\"created_at\" >= $1 AND \"created_at\" < $2)",
+      "files": [
+        "btc_market_snapshots.jsonl.gz"
+      ]
+    },
+    "btc_reports": {
+      "rows": 2,
+      "timeColumn": "created_at",
+      "sql": "SELECT * FROM \"btc_reports\" WHERE (\"created_at\" >= $1 AND \"created_at\" < $2)",
+      "files": [
+        "btc_reports.jsonl.gz"
+      ]
+    },
+    "btc_signal_events": {
+      "rows": 13,
+      "timeColumn": "created_at",
+      "sql": "SELECT * FROM \"btc_signal_events\" WHERE (\"created_at\" >= $1 AND \"created_at\" < $2) AND id >= 190 AND id < 203",
+      "files": [
+        "btc_signal_events.jsonl.gz"
+      ]
+    },
+    "btc_signals": {
+      "rows": 4,
+      "timeColumn": "detected_at|closed_at",
+      "sql": "SELECT * FROM \"btc_signals\" WHERE ((\"detected_at\" >= $1 AND \"detected_at\" < $2) OR (\"closed_at\" >= $1 AND \"closed_at\" < $2))",
+      "files": [
+        "btc_signals.jsonl.gz"
+      ]
+    },
+    "pattern_signals": {
+      "rows": 0,
+      "timeColumn": "fired_at|closed_at",
+      "sql": "SELECT * FROM \"pattern_signals\" WHERE ((\"fired_at\" >= $1 AND \"fired_at\" < $2) OR (\"closed_at\" >= $1 AND \"closed_at\" < $2))",
+      "files": []
+    }
+  }
+}
