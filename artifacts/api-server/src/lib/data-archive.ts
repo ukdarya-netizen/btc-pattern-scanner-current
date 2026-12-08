@@ -1,0 +1,253 @@
+/**
+ * Daily data archive to a PRIVATE GitHub repository (owner 2026-12-08: "пускай он сразу выгружает полные сигнальные
+ * метрики в GitHub … и не удаляет; всех сигналов … и отклонённые").
+ *
+ * Every Dubai day (00:00–24:00, UTC+4) after it ends, every table of the production DB that has a time column is
+ * exported for that day as gzipped JSON lines to `<prefix>/<YYYY-MM-DD>/<table>.jsonl.gz` (large tables split into
+ * parts), with a manifest.json (rows, time column, SQL). tracked_signals goes out by detected_at OR closed_at, so a
+ * signal appears on its detection day and again, with its outcome, on its closing day. Tables of users, subscribers,
+ * Telegram, sessions, tokens, deliveries and caches are never exported. Nothing is ever deleted from the archive.
+ *
+ * Bitcoin Margin Master. Read-only for the DB (plain SELECTs, no writes, no new tables): a day counts as done when its folder
+ * exists in the archive repo. Missing days are caught up, oldest first, one day per run, back to ARCHIVE_BACKFILL_DAYS.
+ *
+ * Runs only in the production deployment (REPLIT_DEPLOYMENT=1 or NODE_ENV=production). Needs two Replit secrets (the owner adds them): DATA_ARCHIVE_TOKEN (fine-grained GitHub token, Contents read/write,
+ * only the archive repo) and DATA_ARCHIVE_REPO ("owner/name"). Without them the job does nothing.
+ */
+import { gzipSync } from "node:zlib";
+import { pool } from "@workspace/db";
+import { logger } from "./logger";
+
+const PREFIX = "btc";
+const DAY_MS = 86_400_000;
+const TZ_MS = 4 * 3_600_000; // Dubai
+export const ARCHIVE_BACKFILL_DAYS = 35;
+const PAGE = 5_000;
+const PART_RAW_BYTES = 60 * 1024 * 1024; // raw JSON per part before gzip (keeps each blob well under GitHub's limit)
+const MAX_ROWS_PER_TABLE_DAY = 2_000_000;
+
+/** Never exported: people, delivery queues, credentials, caches (names, case-insensitive substrings). */
+const EXCLUDE = [
+  "user", "subscri", "telegram", "session", "auth", "token", "secret", "password", "payment", "invite", "login",
+  "admin", "chat", "api_key", "apikey", "deliver", "outbox", "queue", "cache", "arm_request_trace", "settings",
+  "markers", "migration", "drizzle", "_state", "lease",
+];
+
+/** Time column preference (first present wins). */
+const TIME_COLUMNS = [
+  "detected_at", "cycle_at", "snapshot_at", "observed_at", "logged_at", "recorded_at", "created_at", "captured_at",
+  "sampled_at", "entry_timestamp", "ts", "time_ms", "candle_time", "open_time", "time", "updated_at", "applied_at",
+];
+
+type Col = { table: string; column: string; type: string };
+
+const dayLabel = (dayStartUtc: number) => new Date(dayStartUtc + TZ_MS).toISOString().slice(0, 10);
+/** UTC ms of 00:00 Dubai of the Dubai day containing `ms`. */
+const dubaiDayStart = (ms: number) => Math.floor((ms + TZ_MS) / DAY_MS) * DAY_MS - TZ_MS;
+
+async function listTables(): Promise<{ table: string; timeCol: Col | null; hasId: boolean }[]> {
+  const { rows } = await pool.query<{ table_name: string; column_name: string; data_type: string }>(
+    `SELECT c.table_name, c.column_name, c.data_type
+       FROM information_schema.columns c
+       JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+      WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'`,
+  );
+  const byTable = new Map<string, Col[]>();
+  for (const r of rows) {
+    const list = byTable.get(r.table_name) ?? [];
+    list.push({ table: r.table_name, column: r.column_name, type: r.data_type });
+    byTable.set(r.table_name, list);
+  }
+  const out: { table: string; timeCol: Col | null; hasId: boolean }[] = [];
+  for (const [table, cols] of [...byTable].sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (EXCLUDE.some((x) => table.toLowerCase().includes(x))) continue;
+    let timeCol: Col | null = null;
+    for (const name of TIME_COLUMNS) {
+      const c = cols.find((x) => x.column === name);
+      if (!c) continue;
+      const isTs = c.type.startsWith("timestamp") || c.type === "date";
+      const isMs = (c.type === "bigint" || c.type === "numeric" || c.type === "double precision") &&
+        (name.endsWith("_ms") || name === "ts" || name === "time" || name === "candle_time" || name === "open_time");
+      if (isTs || isMs) { timeCol = c; break; }
+    }
+    out.push({ table, timeCol, hasId: cols.some((c) => c.column === "id") });
+  }
+  return out;
+}
+
+function timeWhere(c: Col, from: number, to: number): { sql: string; params: unknown[] } {
+  const isTs = c.type.startsWith("timestamp") || c.type === "date";
+  // bigint time columns: milliseconds when the values are past year 2001 in ms, else seconds.
+  const expr = isTs
+    ? `"${c.column}"`
+    : `to_timestamp(CASE WHEN "${c.column}" > 100000000000 THEN "${c.column}" / 1000.0 ELSE "${c.column}" END)`;
+  return { sql: `${expr} >= $1 AND ${expr} < $2`, params: [new Date(from), new Date(to)] };
+}
+
+type FilePart = { path: string; content: Buffer; rows: number };
+
+async function exportTable(
+  table: string,
+  where: string,
+  params: unknown[],
+  orderBy: string,
+  dir: string,
+): Promise<{ parts: FilePart[]; rows: number; sql: string; skipped?: string }> {
+  const sql = `SELECT * FROM "${table}" WHERE ${where} ORDER BY ${orderBy}`;
+  const count = Number(
+    (await pool.query<{ n: string }>(`SELECT count(*)::bigint AS n FROM "${table}" WHERE ${where}`, params)).rows[0]?.n ?? 0,
+  );
+  if (count === 0) return { parts: [], rows: 0, sql };
+  if (count > MAX_ROWS_PER_TABLE_DAY) return { parts: [], rows: count, sql, skipped: `too_many_rows:${count}` };
+  const parts: FilePart[] = [];
+  let chunks: string[] = [];
+  let rawBytes = 0;
+  let partRows = 0;
+  const flush = () => {
+    if (partRows === 0) return;
+    const n = parts.length + 1;
+    parts.push({ path: `${dir}/${table}${n > 1 || rawBytes >= PART_RAW_BYTES ? `.part${n}` : ""}.jsonl.gz`, content: gzipSync(chunks.join("")), rows: partRows });
+    chunks = []; rawBytes = 0; partRows = 0;
+  };
+  for (let offset = 0; offset < count; offset += PAGE) {
+    const { rows } = await pool.query(`${sql} LIMIT ${PAGE} OFFSET ${offset}`, params);
+    for (const r of rows) {
+      const line = JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v)) + "\n";
+      chunks.push(line); rawBytes += line.length; partRows++;
+      if (rawBytes >= PART_RAW_BYTES) flush();
+    }
+    if (rows.length < PAGE) break;
+  }
+  flush();
+  // A single part keeps the plain name.
+  if (parts.length === 1) parts[0]!.path = `${dir}/${table}.jsonl.gz`;
+  return { parts, rows: count, sql };
+}
+
+async function gh(path: string, init: RequestInit = {}): Promise<any> {
+  const token = process.env.DATA_ARCHIVE_TOKEN!;
+  const res = await fetch(`https://api.github.com${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Content-Type": "application/json",
+      ...(init.headers ?? {}),
+    },
+  });
+  if (!res.ok) throw new Error(`GitHub ${init.method ?? "GET"} ${path}: ${res.status} ${(await res.text()).slice(0, 300)}`);
+  return res.status === 204 ? null : res.json();
+}
+
+/** One commit with all files of the day (git data API; the branch must exist — create the repo with a README). */
+async function pushFiles(files: { path: string; content: Buffer }[], message: string): Promise<string> {
+  const repo = process.env.DATA_ARCHIVE_REPO!;
+  const branch = process.env.DATA_ARCHIVE_BRANCH || "main";
+  const ref = await gh(`/repos/${repo}/git/ref/heads/${branch}`);
+  const parent = ref.object.sha as string;
+  const baseTree = (await gh(`/repos/${repo}/git/commits/${parent}`)).tree.sha as string;
+  const tree: { path: string; mode: string; type: string; sha: string }[] = [];
+  for (const f of files) {
+    const blob = await gh(`/repos/${repo}/git/blobs`, {
+      method: "POST",
+      body: JSON.stringify({ content: f.content.toString("base64"), encoding: "base64" }),
+    });
+    tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
+  }
+  const newTree = await gh(`/repos/${repo}/git/trees`, { method: "POST", body: JSON.stringify({ base_tree: baseTree, tree }) });
+  const commit = await gh(`/repos/${repo}/git/commits`, {
+    method: "POST",
+    body: JSON.stringify({ message, tree: newTree.sha, parents: [parent] }),
+  });
+  await gh(`/repos/${repo}/git/refs/heads/${branch}`, { method: "PATCH", body: JSON.stringify({ sha: commit.sha, force: false }) });
+  return commit.sha as string;
+}
+
+async function exportDay(dayStart: number): Promise<{ commit: string; files: number; rows: number }> {
+  const label = dayLabel(dayStart);
+  const dir = `${PREFIX}/${label}`;
+  const from = dayStart;
+  const to = dayStart + DAY_MS;
+  const files: { path: string; content: Buffer }[] = [];
+  const manifest: Record<string, unknown> = {
+    bot: PREFIX,
+    day: label,
+    timezone: "Asia/Dubai (UTC+4)",
+    windowUtc: [new Date(from).toISOString(), new Date(to).toISOString()],
+    exportedAt: new Date().toISOString(),
+    tables: {} as Record<string, unknown>,
+  };
+  const tables = manifest.tables as Record<string, unknown>;
+  let total = 0;
+  for (const t of await listTables()) {
+    try {
+      let where: string;
+      let params: unknown[];
+      let timeColumn: string;
+      if (t.table === "tracked_signals") {
+        // Detection day and closing day (with the outcome).
+        where = `("detected_at" >= $1 AND "detected_at" < $2) OR ("closed_at" >= $1 AND "closed_at" < $2)`;
+        params = [new Date(from), new Date(to)];
+        timeColumn = "detected_at|closed_at";
+      } else if (t.timeCol) {
+        const w = timeWhere(t.timeCol, from, to);
+        where = w.sql; params = w.params; timeColumn = t.timeCol.column;
+      } else {
+        tables[t.table] = { skipped: "no_time_column" };
+        continue;
+      }
+      const order = t.hasId ? `"id"` : t.timeCol ? `"${t.timeCol.column}"` : "1";
+      const r = await exportTable(t.table, where, params, order, dir);
+      tables[t.table] = { rows: r.rows, timeColumn, sql: r.sql, files: r.parts.map((p) => p.path.split("/").pop()), ...(r.skipped ? { skipped: r.skipped } : {}) };
+      files.push(...r.parts);
+      total += r.skipped ? 0 : r.rows;
+    } catch (err) {
+      tables[t.table] = { error: String((err as Error)?.message ?? err).slice(0, 300) };
+    }
+  }
+  files.push({ path: `${dir}/manifest.json`, content: Buffer.from(JSON.stringify(manifest, null, 2)) });
+  const commit = await pushFiles(files, `${PREFIX} ${label}: ${total} rows, ${files.length - 1} files`);
+  return { commit, files: files.length, rows: total };
+}
+
+let running = false;
+
+/** Day folders already in the archive (`<prefix>/YYYY-MM-DD`). */
+async function archivedDays(): Promise<Set<string>> {
+  const repo = process.env.DATA_ARCHIVE_REPO!;
+  const branch = process.env.DATA_ARCHIVE_BRANCH || "main";
+  try {
+    const list = (await gh(`/repos/${repo}/contents/${PREFIX}?ref=${branch}`)) as { name: string; type: string }[];
+    return new Set(list.filter((x) => x.type === "dir").map((x) => x.name));
+  } catch (err) {
+    if (String((err as Error)?.message ?? err).includes(": 404 ")) return new Set();
+    throw err;
+  }
+}
+
+/** Exports the oldest missing Dubai day (from ARCHIVE_BACKFILL_DAYS ago up to yesterday); one day per call. */
+export async function runDataArchive(now = Date.now()): Promise<void> {
+  if (running || !process.env.DATA_ARCHIVE_TOKEN || !process.env.DATA_ARCHIVE_REPO) return;
+  // Production deployment only — the dev workspace (its own DB) never writes to the archive.
+  if (process.env.REPLIT_DEPLOYMENT !== "1" && process.env.NODE_ENV !== "production") return;
+  running = true;
+  try {
+    const done = await archivedDays();
+    const today = dubaiDayStart(now);
+    for (let d = today - ARCHIVE_BACKFILL_DAYS * DAY_MS; d < today; d += DAY_MS) {
+      if (done.has(dayLabel(d))) continue;
+      try {
+        const r = await exportDay(d);
+        logger.info({ day: dayLabel(d), ...r }, "Data archive: day pushed to GitHub");
+      } catch (err) {
+        logger.error({ err, day: dayLabel(d) }, "Data archive: day failed (will retry)");
+      }
+      return; // one day per call
+    }
+  } catch (err) {
+    logger.error({ err }, "Data archive run failed");
+  } finally {
+    running = false;
+  }
+}

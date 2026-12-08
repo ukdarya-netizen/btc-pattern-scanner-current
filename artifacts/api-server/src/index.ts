@@ -1,6 +1,7 @@
 import app from "./app";
 import { startEngine } from "./engine/runtime";
 import { logger } from "./lib/logger";
+import { runDataArchive } from "./lib/data-archive";
 import { ensureUserTables } from "./lib/users";
 
 const rawPort = process.env["PORT"];
@@ -20,6 +21,13 @@ app.listen(port, (err) => {
     process.exit(1);
   }
   logger.info({ port }, "Server listening");
+  // Owner 2026-12-08: daily data archive to the private GitHub repo (secrets DATA_ARCHIVE_TOKEN / DATA_ARCHIVE_REPO;
+  // production only, no-op without them): every 30 min the oldest missing Dubai day, one day per run.
+  setTimeout(() => {
+    const tick = () => void runDataArchive().catch((e) => logger.error({ err: e }, "Data archive run failed"));
+    tick();
+    setInterval(tick, 30 * 60_000).unref?.();
+  }, 10 * 60_000).unref?.();
   // Owner 2026-11-12: no requests from dev — the engine (BingX, CoinGlass, Telegram) runs only in the deployment.
   const deployed = process.env.REPLIT_DEPLOYMENT === "1" || process.env.NODE_ENV === "production";
   if (!deployed) {
