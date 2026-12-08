@@ -1,5 +1,5 @@
 /**
- * Daily data archive to a PRIVATE GitHub repository (owner 2026-12-08: "пускай он сразу выгружает полные сигнальные
+ * Daily data archive to the bot's own GitHub repository, branch `data-archive` (owner 2026-12-08: "пускай он сразу выгружает полные сигнальные
  * метрики в GitHub … и не удаляет; всех сигналов … и отклонённые").
  *
  * Every Dubai day (00:00–24:00, UTC+4) after it ends, every table of the production DB that has a time column is
@@ -11,13 +11,22 @@
  * Bitcoin Margin Master. Read-only for the DB (plain SELECTs, no writes, no new tables): a day counts as done when its folder
  * exists in the archive repo. Missing days are caught up, oldest first, one day per run, back to ARCHIVE_BACKFILL_DAYS.
  *
- * Runs only in the production deployment (REPLIT_DEPLOYMENT=1 or NODE_ENV=production). Needs two Replit secrets (the owner adds them): DATA_ARCHIVE_TOKEN (fine-grained GitHub token, Contents read/write,
- * only the archive repo) and DATA_ARCHIVE_REPO ("owner/name"). Without them the job does nothing.
+ * Runs only in the production deployment. Uses the GitHub token the deployment already has (DATA_ARCHIVE_TOKEN,
+ * GITHUB_TOKEN, GH_TOKEN, GITHUB_PAT or GITHUB_PERSONAL_ACCESS_TOKEN — the first set); without one it does nothing.
+ * Repo / branch: DATA_ARCHIVE_REPO / DATA_ARCHIVE_BRANCH override the defaults (this bot's repo, `data-archive`).
  */
 import { gzipSync } from "node:zlib";
 import { pool } from "@workspace/db";
 import { logger } from "./logger";
 
+/** Owner 2026-12-08: into the bot's own repo (no new repo), on its own branch — never main. */
+const DEFAULT_REPO = "ukdarya-netizen/btc-pattern-scanner-current";
+const archiveRepo = () => process.env.DATA_ARCHIVE_REPO || DEFAULT_REPO;
+const archiveBranch = () => process.env.DATA_ARCHIVE_BRANCH || "data-archive";
+/** The token the deployment already has for GitHub (first one set). */
+const archiveToken = () =>
+  process.env.DATA_ARCHIVE_TOKEN || process.env.GITHUB_TOKEN || process.env.GH_TOKEN || process.env.GITHUB_PAT ||
+  process.env.GITHUB_PERSONAL_ACCESS_TOKEN || "";
 const PREFIX = "btc";
 const DAY_MS = 86_400_000;
 const TZ_MS = 4 * 3_600_000; // Dubai
@@ -126,7 +135,7 @@ async function exportTable(
 }
 
 async function gh(path: string, init: RequestInit = {}): Promise<any> {
-  const token = process.env.DATA_ARCHIVE_TOKEN!;
+  const token = archiveToken();
   const res = await fetch(`https://api.github.com${path}`, {
     ...init,
     headers: {
@@ -141,11 +150,24 @@ async function gh(path: string, init: RequestInit = {}): Promise<any> {
   return res.status === 204 ? null : res.json();
 }
 
-/** One commit with all files of the day (git data API; the branch must exist — create the repo with a README). */
+/** The archive branch; created from the default branch the first time. */
+async function ensureBranch(repo: string, branch: string): Promise<any> {
+  try {
+    return await gh(`/repos/${repo}/git/ref/heads/${branch}`);
+  } catch (err) {
+    if (!String((err as Error)?.message ?? err).includes(": 404 ")) throw err;
+    const info = await gh(`/repos/${repo}`);
+    const base = await gh(`/repos/${repo}/git/ref/heads/${info.default_branch}`);
+    await gh(`/repos/${repo}/git/refs`, { method: "POST", body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: base.object.sha }) });
+    return await gh(`/repos/${repo}/git/ref/heads/${branch}`);
+  }
+}
+
+/** One commit with all files of the day (git data API). */
 async function pushFiles(files: { path: string; content: Buffer }[], message: string): Promise<string> {
-  const repo = process.env.DATA_ARCHIVE_REPO!;
-  const branch = process.env.DATA_ARCHIVE_BRANCH || "main";
-  const ref = await gh(`/repos/${repo}/git/ref/heads/${branch}`);
+  const repo = archiveRepo();
+  const branch = archiveBranch();
+  const ref = await ensureBranch(repo, branch);
   const parent = ref.object.sha as string;
   const baseTree = (await gh(`/repos/${repo}/git/commits/${parent}`)).tree.sha as string;
   const tree: { path: string; mode: string; type: string; sha: string }[] = [];
@@ -214,8 +236,8 @@ let running = false;
 
 /** Day folders already in the archive (`<prefix>/YYYY-MM-DD`). */
 async function archivedDays(): Promise<Set<string>> {
-  const repo = process.env.DATA_ARCHIVE_REPO!;
-  const branch = process.env.DATA_ARCHIVE_BRANCH || "main";
+  const repo = archiveRepo();
+  const branch = archiveBranch();
   try {
     const list = (await gh(`/repos/${repo}/contents/${PREFIX}?ref=${branch}`)) as { name: string; type: string }[];
     return new Set(list.filter((x) => x.type === "dir").map((x) => x.name));
@@ -227,7 +249,7 @@ async function archivedDays(): Promise<Set<string>> {
 
 /** Exports the oldest missing Dubai day (from ARCHIVE_BACKFILL_DAYS ago up to yesterday); one day per call. */
 export async function runDataArchive(now = Date.now()): Promise<void> {
-  if (running || !process.env.DATA_ARCHIVE_TOKEN || !process.env.DATA_ARCHIVE_REPO) return;
+  if (running || !archiveToken()) return;
   // Production deployment only — the dev workspace (its own DB) never writes to the archive.
   if (process.env.REPLIT_DEPLOYMENT !== "1" && process.env.NODE_ENV !== "production") return;
   running = true;
