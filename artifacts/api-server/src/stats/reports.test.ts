@@ -8,9 +8,12 @@ const at = (iso: string) => Date.parse(iso);
 test("schedule as CAB / Nihilist (Dubai): daily 22:00, weekly Sunday 10:00, monthly the 1st 11:00", () => {
   const d = latestSchedule("daily", at("2026-11-12T18:30:00Z")); // 22:30 Dubai
   assert.equal(new Date(d.at).toISOString(), "2026-11-12T18:00:00.000Z");
-  assert.equal(new Date(d.from).toISOString(), "2026-11-11T20:00:00.000Z");
+  assert.equal(new Date(d.from).toISOString(), "2026-11-11T18:00:00.000Z"); // since the previous daily report
+  assert.equal(d.key, "day:12.11.2026");
   const before = latestSchedule("daily", at("2026-11-12T17:30:00Z")); // 21:30 Dubai → yesterday's
   assert.equal(new Date(before.at).toISOString(), "2026-11-11T18:00:00.000Z");
+  assert.equal(before.to, d.from); // no gap between consecutive daily reports
+  assert.notEqual(reportEventId(before), reportEventId(d));
   const w = latestSchedule("weekly", at("2026-11-12T10:00:00Z")); // Thursday → last Sunday 08.11 10:00
   assert.equal(new Date(w.at).toISOString(), "2026-11-08T06:00:00.000Z");
   const m = latestSchedule("monthly", at("2026-11-12T10:00:00Z"));
