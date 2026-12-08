@@ -4,8 +4,8 @@
  *
  * Every Dubai day (00:00–24:00, UTC+4) after it ends, every table of the production DB that has a time column is
  * exported for that day as gzipped JSON lines to `<prefix>/<YYYY-MM-DD>/<table>.jsonl.gz` (large tables split into
- * parts), with a manifest.json (rows, time column, SQL). tracked_signals goes out by detected_at OR closed_at, so a
- * signal appears on its detection day and again, with its outcome, on its closing day. Tables of users, subscribers,
+ * parts), with a manifest.json (rows, time column, SQL). Every table with a closed_at column (signals) goes out by its
+ * start time OR closed_at, so a signal appears on its detection day and again, with its outcome, on its closing day. Tables of users, subscribers,
  * Telegram, sessions, tokens, deliveries and caches are never exported. Nothing is ever deleted from the archive.
  *
  * Bitcoin Margin Master. Read-only for the DB (plain SELECTs, no writes, no new tables): a day counts as done when its folder
@@ -35,7 +35,7 @@ const EXCLUDE = [
 
 /** Time column preference (first present wins). */
 const TIME_COLUMNS = [
-  "detected_at", "cycle_at", "snapshot_at", "observed_at", "logged_at", "recorded_at", "created_at", "captured_at",
+  "detected_at", "opened_at", "signal_at", "cycle_at", "snapshot_at", "observed_at", "logged_at", "recorded_at", "created_at", "captured_at",
   "sampled_at", "entry_timestamp", "ts", "time_ms", "candle_time", "open_time", "time", "updated_at", "applied_at",
 ];
 
@@ -45,7 +45,7 @@ const dayLabel = (dayStartUtc: number) => new Date(dayStartUtc + TZ_MS).toISOStr
 /** UTC ms of 00:00 Dubai of the Dubai day containing `ms`. */
 const dubaiDayStart = (ms: number) => Math.floor((ms + TZ_MS) / DAY_MS) * DAY_MS - TZ_MS;
 
-async function listTables(): Promise<{ table: string; timeCol: Col | null; hasId: boolean }[]> {
+async function listTables(): Promise<{ table: string; timeCol: Col | null; hasId: boolean; closedAt: boolean }[]> {
   const { rows } = await pool.query<{ table_name: string; column_name: string; data_type: string }>(
     `SELECT c.table_name, c.column_name, c.data_type
        FROM information_schema.columns c
@@ -58,7 +58,7 @@ async function listTables(): Promise<{ table: string; timeCol: Col | null; hasId
     list.push({ table: r.table_name, column: r.column_name, type: r.data_type });
     byTable.set(r.table_name, list);
   }
-  const out: { table: string; timeCol: Col | null; hasId: boolean }[] = [];
+  const out: { table: string; timeCol: Col | null; hasId: boolean; closedAt: boolean }[] = [];
   for (const [table, cols] of [...byTable].sort((a, b) => a[0].localeCompare(b[0]))) {
     if (EXCLUDE.some((x) => table.toLowerCase().includes(x))) continue;
     let timeCol: Col | null = null;
@@ -70,7 +70,8 @@ async function listTables(): Promise<{ table: string; timeCol: Col | null; hasId
         (name.endsWith("_ms") || name === "ts" || name === "time" || name === "candle_time" || name === "open_time");
       if (isTs || isMs) { timeCol = c; break; }
     }
-    out.push({ table, timeCol, hasId: cols.some((c) => c.column === "id") });
+    const closedAt = cols.some((c) => c.column === "closed_at" && c.type.startsWith("timestamp"));
+    out.push({ table, timeCol, hasId: cols.some((c) => c.column === "id"), closedAt });
   }
   return out;
 }
@@ -182,20 +183,18 @@ async function exportDay(dayStart: number): Promise<{ commit: string; files: num
   let total = 0;
   for (const t of await listTables()) {
     try {
-      let where: string;
-      let params: unknown[];
-      let timeColumn: string;
-      if (t.table === "tracked_signals") {
-        // Detection day and closing day (with the outcome).
-        where = `("detected_at" >= $1 AND "detected_at" < $2) OR ("closed_at" >= $1 AND "closed_at" < $2)`;
-        params = [new Date(from), new Date(to)];
-        timeColumn = "detected_at|closed_at";
-      } else if (t.timeCol) {
-        const w = timeWhere(t.timeCol, from, to);
-        where = w.sql; params = w.params; timeColumn = t.timeCol.column;
-      } else {
+      if (!t.timeCol) {
         tables[t.table] = { skipped: "no_time_column" };
         continue;
+      }
+      const w = timeWhere(t.timeCol, from, to);
+      let where = w.sql;
+      const params = w.params;
+      let timeColumn = t.timeCol.column;
+      if (t.closedAt && t.timeCol.column !== "closed_at") {
+        // Signals: their start day and their closing day (with the outcome).
+        where = `(${w.sql}) OR ("closed_at" >= $1 AND "closed_at" < $2)`;
+        timeColumn = `${t.timeCol.column}|closed_at`;
       }
       const order = t.hasId ? `"id"` : t.timeCol ? `"${t.timeCol.column}"` : "1";
       const r = await exportTable(t.table, where, params, order, dir);
