@@ -14,7 +14,7 @@ const ev = (kind: string, price: number, detail: Record<string, unknown>, hours:
 
 test("opened: system, pattern, timeframe, entry, stop, targets with what to do, no leverage, hashtags; plain text", () => {
   const t = formatEvent(signal, ev("opened", 96000, {}, 0), "Пробой диапазона вверх · 4h");
-  assert.match(t, /^₿ BITCOIN MARGIN MASTER · BTC ЛОНГ\nСистема: Диапазон \(рейндж\)\nПаттерн: Пробой диапазона вверх\nТаймфрейм: 4h · свинг\nМакс\. удержание: 10д\n/);
+  assert.match(t, /^₿ BITCOIN MARGIN MASTER · BTC ЛОНГ\nСистема: Диапазон \(рейндж\)\nПаттерн: Пробой диапазона вверх · 4h\nТаймфрейм: 4h · свинг\nМакс\. удержание: 10д\n/);
   assert.doesNotMatch(t, /Плечо|x20|ликвидация ≈/);
   assert.match(t, /🎯 Цель 1: 97920\.0 \(\+2\.00%\) — закрыть 50%, стоп в безубыток/);
   assert.match(t, /🎯 Цель 2: 99840\.0 \(\+4\.00%\) — закрыть остаток/);
@@ -24,13 +24,15 @@ test("opened: system, pattern, timeframe, entry, stop, targets with what to do, 
 
 test("target and close: entry → price | time in position, what is left, peak, clean result", () => {
   const s1 = { ...signal, breakevenMoved: true, stopPrice: 96000, targets: [{ ...signal.targets[0], hitAt: "x" }, signal.targets[1]] };
-  const t = formatEvent(s1, ev("target_hit", 97920, { index: 0, breakevenMoved: true }, 5.5), "Пробой рейнджа 4H");
+  const t = formatEvent(s1, ev("target_hit", 97920, { index: 0, breakevenMoved: true }, 5.5), "Пробой диапазона вверх · 4h");
   assert.match(t, /96000\.0 → 97920\.0 \(\+2\.00%\) \| 5ч 30м/);
   assert.match(t, /✂️ Закрыто 50% · в позиции 50%/);
   assert.match(t, /⏳ Дальше: цель 2 — 99840\.0/);
+  assert.match(t, /Паттерн: Пробой диапазона вверх · 4h/);
   assert.match(t, /#target1$/);
-  const c = formatEvent({ ...s1, mfePct: 3.1 }, ev("closed", 96000, { reason: "breakeven", pnlPricePct: 1 }, 30), "Пробой рейнджа 4H");
-  assert.match(c, /^🏁 ПОЗИЦИЯ ЗАКРЫТА — BTC ЛОНГ\n🔵 БЕЗУБЫТОК/);
+  const c = formatEvent({ ...s1, mfePct: 3.1 }, ev("closed", 96000, { reason: "breakeven", pnlPricePct: 1 }, 30), "Пробой диапазона вверх · 4h");
+  assert.match(c, /^🏁 ПОЗИЦИЯ ЗАКРЫТА — BTC ЛОНГ\nПаттерн: Пробой диапазона вверх · 4h\n🔵 БЕЗУБЫТОК/);
+  assert.match(c, /Паттерн: Пробой диапазона вверх · 4h/);
   assert.match(c, /\| 1д 6ч/);
   assert.match(c, /Взято целей: 1 из 2/);
   assert.match(c, /Итог: \+1\.00% — чистое движение цены, без плеча и комиссий/);
@@ -49,7 +51,7 @@ test("delivery age: a signal after 15 minutes is stale, an update only after 6 h
 
 test("system lines: Smart Money and liquidation cascade", () => {
   const smc = systemLines({ patternKey: "smc_4h_30m_short", detectedAt: opened, expiresAt: null } as any, "Smart Money: ордер-блок 4h + слом 30m · шорт");
-  assert.deepEqual(smc, ["Система: Smart Money", "Паттерн: ордер-блок 4h + слом структуры (CHoCH) 30m", "Таймфрейм: 30m вход · 4h старший · интрадей"]);
+  assert.deepEqual(smc, ["Система: Smart Money", "Паттерн: Smart Money: ордер-блок 4h + слом 30m · шорт", "Таймфрейм: 30m вход · 4h старший · интрадей"]);
   const lc = systemLines({ patternKey: "lc_long", detectedAt: opened, expiresAt: null } as any, "Каскад ликвидаций лонгов → отскок");
   assert.deepEqual(lc, ["Система: Каскад ликвидаций", "Паттерн: Каскад ликвидаций лонгов → отскок", "Таймфрейм: 15m · скальп"]);
 });
@@ -93,13 +95,14 @@ test("position updates carry the market now (OI, CVD, takers, funding …); with
     fundingRatePct: 0.0051, fundingBingxPct: 0.01,
   };
   for (const [kind, detail] of [["position_update", { sequence: 1, movePct: 1.04 }], ["target_hit", { index: 0, breakevenMoved: true }]] as const) {
-    const t = formatEvent(signal, ev(kind, 97000, { ...detail, metrics: m }, 3), "Пробой рейнджа 4H");
+    const t = formatEvent(signal, ev(kind, 97000, { ...detail, metrics: m }, 3), "Пробой диапазона вверх · 4h");
+    assert.match(t, /Паттерн: Пробой диапазона вверх · 4h/);
     assert.match(t, /📊 Рынок сейчас \(CoinGlass, все биржи\)\nЦена: 1h \+0\.40%/);
     assert.match(t, /OI: 15m \+0\.10%/);
     assert.match(t, /Фандинг \(8ч\): BingX \+0\.0100%/);
     assert.ok(t.indexOf("Рынок сейчас") < t.lastIndexOf("#"), "metrics before the hashtags");
     assert.doesNotMatch(t, /English|Market now/);
-    const bare = formatEvent(signal, ev(kind, 97000, { ...detail }, 3), "Пробой рейнджа 4H");
+    const bare = formatEvent(signal, ev(kind, 97000, { ...detail }, 3), "Пробой диапазона вверх · 4h");
     assert.doesNotMatch(bare, /Рынок сейчас/);
   }
   setLiveMetrics(m, 1_000_000);

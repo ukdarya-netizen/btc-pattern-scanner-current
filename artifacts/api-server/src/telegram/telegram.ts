@@ -190,36 +190,30 @@ function nextTargetLine(signal: SignalRow, afterIndex: number): string | null {
 export function systemLines(signal: Pick<SignalRow, "patternKey" | "detectedAt" | "expiresAt">, patternLabel: string): string[] {
   const key = signal.patternKey;
   const tf = PATTERNS.find((p) => p.key === key)?.evalTf;
-  const bare = patternLabel.replace(/ · (4h|1D)$/, "").replace(/ · (скальп|интрадей|свинг)/, "").replace(/ · (лонг|шорт)$/, "");
-  let system: string, pattern: string, frame: string;
+  let system: string, frame: string;
   const range = /^(h4|d1)_(breakout|deviation)_/.exec(key);
   const smc = /^smc_(4h|1d)_(\w+?)_(long|short)$/.exec(key);
   if (range) {
     system = "Диапазон (рейндж)";
-    pattern = bare;
     frame = range[1] === "h4" ? "4h" : "1D";
   } else if (smc) {
     system = "Smart Money";
-    pattern = `ордер-блок ${smc[1] === "1d" ? "1D" : "4h"} + слом структуры (CHoCH) ${smc[2]}`;
     frame = `${smc[2]} вход · ${smc[1] === "1d" ? "1D" : "4h"} старший`;
   } else if (key.startsWith("lc_")) {
     system = "Каскад ликвидаций";
-    pattern = bare;
     frame = tf ?? "15m";
   } else if (key.startsWith("neon_")) {
     system = "ABNeon уровни";
-    pattern = bare;
     frame = tf ?? (key.includes("_1d_") ? "1D" : "4h"); // owner 2026-11-14: ABNeon / Stealth on 1D
   } else {
     system = "—";
-    pattern = bare;
     frame = tf ?? "4h";
   }
   const styleTf = smc ? smc[2]! : range ? (range[1] === "h4" ? "4h" : "1d") : frame;
   const hold = signal.expiresAt ? inPosition(signal.detectedAt, signal.expiresAt).replace(/^(\d+д) 0ч$/, "$1") : null;
   return [
     `Система: ${system}`,
-    `Паттерн: ${pattern}`,
+    `Паттерн: ${patternLabel}`,
     `Таймфрейм: ${frame} · ${STYLE_RU[styleOf(styleTf)]}`,
     ...(hold ? [`Макс. удержание: ${hold}`] : []),
   ];
@@ -261,6 +255,7 @@ export function formatEvent(signal: SignalRow, event: EventRow, patternLabel: st
     const left = Math.max(0, Math.round((1 - ts.slice(0, index + 1).reduce((a, t) => a + t.fraction, 0)) * 100));
     return [
       `📊 ОБНОВЛЕНИЕ ПОЗИЦИИ — ${side}`,
+      `Паттерн: ${patternLabel}`,
       `🎯 Цель ${index + 1} достигнута`,
       priceLine,
       ``,
@@ -276,6 +271,7 @@ export function formatEvent(signal: SignalRow, event: EventRow, patternLabel: st
     const move = Number(detail.movePct ?? 0);
     return [
       `📊 ОБНОВЛЕНИЕ ПОЗИЦИИ — ${side}`,
+      `Паттерн: ${patternLabel}`,
       move >= 0 ? `🚀 ${pct(move)}` : `🔻 ${pct(move)}`,
       priceLine,
       ``,
@@ -297,6 +293,7 @@ export function formatEvent(signal: SignalRow, event: EventRow, patternLabel: st
   const result = Number(detail.pnlPricePct ?? 0);
   return [
     `🏁 ПОЗИЦИЯ ЗАКРЫТА — ${side}`,
+    `Паттерн: ${patternLabel}`,
     title,
     priceLine,
     ``,
